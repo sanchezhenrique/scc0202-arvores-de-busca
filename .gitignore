@@ -14,3 +14,5 @@ __pycache__/
 /relatorio/*.log
 /relatorio/*.out
 /relatorio/*.toc
+
+*.zip

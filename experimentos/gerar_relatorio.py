@@ -163,7 +163,7 @@ O mesmo executável atende às 89.227 aproximações de asteroides da NASA e aos
 \codigo{exportacao/} & Copia o cabeçalho e recupera cada linha pelo seu offset.\\
 \end{longtable}
 }
-Os TADs são opacos. O índice é definido em \codigo{indice.c}. Cada árvore é um TAD próprio, com tipo e nó privados e as mesmas operações, acessado por uma interface comum. Só a lista de offsets é compartilhada. Os módulos clientes recebem ponteiros e usam as funções dos cabeçalhos públicos para consultar ou liberar os dados.
+Os TADs são opacos. O índice é definido em \codigo{indice.c}. Cada árvore é um TAD próprio, com tipo e nó privados e as mesmas operações, acessado por uma interface comum. Só a lista de offsets é compartilhada. Optamos por repetir em cada TAD a gravação e a carga com pilha explícita para que cada módulo manipule apenas seu próprio nó. As funções adaptadoras ligam os tipos privados à tabela de operações da interface comum. Os módulos clientes recebem ponteiros e usam as funções dos cabeçalhos públicos para consultar ou liberar os dados.
 
 \section{Estruturas implementadas}
 Cada árvore guarda um nó por chave distinta. O nó mantém o início e o fim de uma lista de offsets. Por exemplo, se dois acidentes têm a mesma latitude, a segunda inserção acrescenta uma posição ao fim da lista. A busca por essa latitude recupera os dois acidentes.
@@ -175,10 +175,10 @@ Na ABB, uma comparação decide se a busca termina ou continua pelo filho esquer
 
 A rubro-negra (RN) segue a variante inclinada à esquerda das notas de aula. Uma ligação vermelha isolada à direita pede rotação à esquerda. Duas vermelhas seguidas à esquerda pedem rotação à direita. Com os dois filhos vermelhos, invertem-se as cores. O procedimento termina com a raiz preta. Cada rotação elementar e cada mudança efetiva de cor têm seu próprio incremento no contador.
 
-Na criação, o programa seleciona uma tabela de operações para o tipo escolhido. A ABB acompanha a profundidade durante a inserção e mantém uma única altura para a árvore. A AVL guarda a altura em cada nó. A rubro-negra guarda a cor e calcula a altura por percurso iterativo. As três usam a mesma busca por igualdade e a mesma lista de posições.
+Na criação, o programa seleciona uma tabela de operações para o tipo escolhido. A ABB acompanha a profundidade durante a inserção e mantém uma única altura para a árvore. A AVL guarda a altura em cada nó. A rubro-negra guarda a cor e calcula a altura por percurso iterativo. Cada árvore implementa a busca por igualdade e devolve a lista de posições da chave.
 
 \subsection{Como salvar a árvore}
-O índice binário identifica o leitor, o caminho da base, a coluna, o tipo textual da chave e a árvore. Em pré-ordem, grava a chave, a altura, a cor, os offsets e um marcador para cada filho ausente. A carga usa esses marcadores para ligar novamente os nós na mesma posição. Uma pilha explícita também atende à ABB que cresce como uma lista.
+O índice binário identifica o leitor, o caminho da base, a coluna, o tipo da chave e a árvore. O tipo gravado é sempre texto, inclusive para colunas numéricas. Em pré-ordem, grava a chave, a altura, a cor, os offsets e um marcador para cada filho ausente. A carga usa esses marcadores para ligar novamente os nós na mesma posição. Uma pilha explícita também atende à ABB que cresce como uma lista.
 
 O índice guarda o tamanho do CSV além de um resumo FNV-1a das extremidades. São lidos até 64 KiB no começo e até 64 KiB no fim, sem sobreposição. Em bases grandes, os bytes do meio só são lidos se uma consulta selecionar esses registros. Uma alteração fora das amostras com o tamanho preservado pode passar despercebida.
 
@@ -235,7 +235,7 @@ KEY|mortos|1
 \section{Planejamento experimental}
 As amostras contêm 1.000, 10.000 e todos os registros (89.227 na NASA e 48.712 na DATATRAN). Em cada tamanho, as três árvores recebem a mesma ordem embaralhada. A semente da amostra é $2026+t+l$, com $t=0$ na base completa e $l$ igual ao comprimento do nome do leitor. A semente das consultas é $2026+t+13l$. Sorteiam-se valores da amostra. A cada dez posições, a de índice 7 recebe um valor ausente. A repetição tem prioridade a cada 17 posições e reutiliza a última chave da mesma coluna.
 
-A busca simples usa a designação do asteroide ou a latitude. Na complexa alternam-se designação e nome completo, ou latitude e \codigo{uf}. A coluna de estado reúne muitas linhas sob poucas chaves. Cada configuração teve dez repetições, alternando a ordem inicial das árvores. As saídas das três árvores coincidiram nas 420 comparações por lote e repetição, verificadas por SHA-256.
+A busca simples usa a designação do asteroide ou a latitude. Na complexa alternam-se designação e nome completo, ou latitude e \codigo{uf}. A coluna de estado reúne muitas linhas sob poucas chaves. As medições foram refeitas com o executável recompilado após a separação dos três TADs. Cada configuração teve dez repetições, alternando a ordem inicial das árvores. As saídas das três árvores coincidiram nas 420 comparações por lote e repetição, verificadas por SHA-256.
 
 Os intervalos usam \texttt{clock\_gettime(CLOCK\_MONOTONIC)}. O tempo de busca soma só as chamadas para localizar as chaves na árvore. O total também inclui leitura da consulta, união dos offsets e preparação da saída. A validação ocorre antes de iniciar o cronômetro da carga. Os arquivos foram lidos em execuções sucessivas, sem esvaziar a cache ou isolar o processador.""",
     "Ambiente de execução: " + escapar(ambiente["processador"]) + ", " +
@@ -262,13 +262,13 @@ Na construção, \codigo{BUILD_MS} inclui ler e validar a base e inserir os regi
         partes.append(tabela(["Registros","Árvore","Construção (ms)",r"$\Delta$ (\%)","Comparações","Rotações","Mudanças de cor","Altura"], linhas))
         partes.append(r"\subsection*{Tempo médio por número de registros}")
         partes.append(grafico(resumo, base, "BUILD", None, None, coluna, "",
-                                                    ["1.000", "10.000", str(tamanho)], [1000, 10000, tamanho]))
+                                                    ["1.000", "10.000", inteiro(tamanho)], [1000, 10000, tamanho]))
         abb = encontrar(resumo, base, "BUILD", "abb", tamanho, coluna=coluna)
         avl = encontrar(resumo, base, "BUILD", "avl", tamanho, coluna=coluna)
         partes.append(f'Na base completa, a ABB atingiu {int(float(abb["TREE_HEIGHT_MEDIA"]))} níveis e a AVL atingiu {int(float(avl["TREE_HEIGHT_MEDIA"]))}. '
                       'O tempo de construção inclui ler os dados e isolar a coluna. A contagem de comparações ajuda a distinguir o custo da descida na árvore do custo comum de leitura.')
         partes.append(r"\newpage\section{Buscas --- " + base.upper() + "}")
-        partes.append(f"Base completa com {tamanho} registros. Cada célula de tempo mostra média e desvio padrão amostral em ms. A coluna seguinte traz a média de comparações.")
+        partes.append(f"Base completa com {inteiro(tamanho)} registros. Cada célula de tempo mostra média e desvio padrão amostral em ms. A coluna seguinte traz a média de comparações.")
         for etapa, titulo, contagens in (("SEARCH_SIMPLES","Simples",[1,10,100,1000]),
                                         ("SEARCH_COMPLEXA","Complexa",[10,100,1000])):
             partes.append(r"\subsection*{" + titulo + "}")
@@ -281,7 +281,7 @@ Na construção, \codigo{BUILD_MS} inclui ler e validar a base e inserir os regi
                 linhas.append(celulas)
             partes.append(tabela(["Chaves","ABB (ms)","Comp.","AVL (ms)","Comp.","RN (ms)","Comp."], linhas))
             partes.append(grafico(resumo, base, etapa, tamanho, None, coluna, "",
-                                  list(map(str, contagens)), contagens))
+                                  list(map(inteiro, contagens)), contagens))
     partes.append(r"\newpage\section{Custo dos arquivos}")
     partes.append(r"Nas bases completas, para 1.000 chaves, os tempos a seguir são médias $\pm$ desvio padrão em ms. A leitura considera os registros únicos e o cabeçalho. A escrita inclui o fechamento da saída.")
     linhas = []
@@ -328,8 +328,9 @@ Na construção, \codigo{BUILD_MS} inclui ler e validar a base e inserir os regi
     detectados = [f'{r[0].upper()} ({r[2]})' for r in linhas if r[-1]=='Sim']
     decisao = ("Diferenças detectadas a 5\\%: " + ", ".join(detectados) + "."
                if detectados else "Nenhum dos quatro testes rejeitou a hipótese de diferença média zero.")
+    significativos = sum(2 * distribuicao_t.sf(abs(float(r["T_CALCULADO"])), 9) < 0.05 / 4 for r in testes)
     partes.append(decisao +
-                  " O teste segue o procedimento para observações pareadas do NIST. Foram feitos quatro testes sem ajuste para comparações múltiplas. Com Bonferroni, o limiar seria 0,05/4 = 0,0125 e o único resultado com $p<0{,}05$ (DATATRAN, ABB/AVL, $p=0{,}0251$) deixaria de ser significativo. Dez pares dão pouca informação sobre a distribuição das diferenças.")
+                  " O teste segue o procedimento para observações pareadas do NIST. Foram feitos quatro testes sem ajuste para comparações múltiplas. Com Bonferroni, o limiar passa a 0,05/4 = 0,0125. " + f"Quantidade de testes abaixo desse limiar: {significativos} de quatro. Dez pares dão pouca informação sobre a distribuição das diferenças.")
     partes.append(r"\newpage\section{Discussão e conclusão}")
     partes.append(r"\paragraph{1. Quando a ABB se aproxima das balanceadas?} Com chaves distintas embaralhadas, a ABB costuma crescer em várias direções e sua busca tem custo médio logarítmico. A sequência ordenada de 5.000 chaves mostrou o pior caso: altura 5.000 na ABB e 13 na AVL e na rubro-negra.")
     partes.append(r"\paragraph{2. Qual o custo das rotações e recolorações?} A AVL e a rubro-negra acrescentam esses ajustes à inserção de chaves novas. Quando a chave se repete, basta anexar o offset. As tabelas de construção mostram por que a contagem de rotações sozinha é insuficiente para prever o tempo: o balanceamento também encurta as próximas descidas. Uma busca usa comparações e ponteiros e faz zero rotações e recolorações.")

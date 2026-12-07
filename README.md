@@ -24,7 +24,7 @@ Os CSVs usados nos exemplos estão em `dados/`; `indices/` e `resultados/` tamb�
 
 - `src/` reúne o código C e os headers. Os caminhos de módulos abaixo são relativos a essa pasta.
 - `dados/`, `consultas/`, `indices/` e `resultados/` contêm os arquivos usados pelos comandos de exemplo.
-- `experimentos/` reúne os testes, as amostras e as medições. O fonte LaTeX e o PDF ficam em `relatorio/`.
+- `experimentos/` reúne os scripts de teste e os resultados das medições. O fonte LaTeX e o PDF ficam em `relatorio/`.
 
 ## Código
 
@@ -53,7 +53,7 @@ Os dados brutos estão em `experimentos/medicoes.csv`; `resumo.csv` contém méd
 O relatório tem fonte LaTeX em `relatorio/relatorio.tex` e PDF em `relatorio/relatorio_trabalho2.pdf`. O auxiliar `experimentos/gerar_relatorio.py` atualiza a fonte LaTeX a partir dos CSVs e compila o PDF.
 
 
-A busca complexa compara designação e nome na NASA e latitude e UF na DATATRAN. O gerador do relatório usa SciPy para calcular o valor-p bilateral. As amostras em `experimentos/dados/` podem ser recriadas a partir das duas bases originais.
+A busca complexa compara designação e nome na NASA e latitude e UF na DATATRAN. O gerador do relatório usa SciPy para calcular o valor-p bilateral. Ao executar `medir.py`, o script gera as amostras e os lotes de consultas a partir das duas bases originais.
 
 Para reproduzir a validação adicional e a coleta, a partir da raiz do projeto:
 

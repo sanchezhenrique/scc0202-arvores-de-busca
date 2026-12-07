@@ -40,7 +40,7 @@ O mesmo executável atende às 89.227 aproximações de asteroides da NASA e aos
 \codigo{exportacao/} & Copia o cabeçalho e recupera cada linha pelo seu offset.\\
 \end{longtable}
 }
-Os TADs são opacos. O índice é definido em \codigo{indice.c}. Cada árvore é um TAD próprio, com tipo e nó privados e as mesmas operações, acessado por uma interface comum. Só a lista de offsets é compartilhada. Os módulos clientes recebem ponteiros e usam as funções dos cabeçalhos públicos para consultar ou liberar os dados.
+Os TADs são opacos. O índice é definido em \codigo{indice.c}. Cada árvore é um TAD próprio, com tipo e nó privados e as mesmas operações, acessado por uma interface comum. Só a lista de offsets é compartilhada. Optamos por repetir em cada TAD a gravação e a carga com pilha explícita para que cada módulo manipule apenas seu próprio nó. As funções adaptadoras ligam os tipos privados à tabela de operações da interface comum. Os módulos clientes recebem ponteiros e usam as funções dos cabeçalhos públicos para consultar ou liberar os dados.
 
 \section{Estruturas implementadas}
 Cada árvore guarda um nó por chave distinta. O nó mantém o início e o fim de uma lista de offsets. Por exemplo, se dois acidentes têm a mesma latitude, a segunda inserção acrescenta uma posição ao fim da lista. A busca por essa latitude recupera os dois acidentes.
@@ -52,10 +52,10 @@ Na ABB, uma comparação decide se a busca termina ou continua pelo filho esquer
 
 A rubro-negra (RN) segue a variante inclinada à esquerda das notas de aula. Uma ligação vermelha isolada à direita pede rotação à esquerda. Duas vermelhas seguidas à esquerda pedem rotação à direita. Com os dois filhos vermelhos, invertem-se as cores. O procedimento termina com a raiz preta. Cada rotação elementar e cada mudança efetiva de cor têm seu próprio incremento no contador.
 
-Na criação, o programa seleciona uma tabela de operações para o tipo escolhido. A ABB acompanha a profundidade durante a inserção e mantém uma única altura para a árvore. A AVL guarda a altura em cada nó. A rubro-negra guarda a cor e calcula a altura por percurso iterativo. As três usam a mesma busca por igualdade e a mesma lista de posições.
+Na criação, o programa seleciona uma tabela de operações para o tipo escolhido. A ABB acompanha a profundidade durante a inserção e mantém uma única altura para a árvore. A AVL guarda a altura em cada nó. A rubro-negra guarda a cor e calcula a altura por percurso iterativo. Cada árvore implementa a busca por igualdade e devolve a lista de posições da chave.
 
 \subsection{Como salvar a árvore}
-O índice binário identifica o leitor, o caminho da base, a coluna, o tipo textual da chave e a árvore. Em pré-ordem, grava a chave, a altura, a cor, os offsets e um marcador para cada filho ausente. A carga usa esses marcadores para ligar novamente os nós na mesma posição. Uma pilha explícita também atende à ABB que cresce como uma lista.
+O índice binário identifica o leitor, o caminho da base, a coluna, o tipo da chave e a árvore. O tipo gravado é sempre texto, inclusive para colunas numéricas. Em pré-ordem, grava a chave, a altura, a cor, os offsets e um marcador para cada filho ausente. A carga usa esses marcadores para ligar novamente os nós na mesma posição. Uma pilha explícita também atende à ABB que cresce como uma lista.
 
 O índice guarda o tamanho do CSV além de um resumo FNV-1a das extremidades. São lidos até 64 KiB no começo e até 64 KiB no fim, sem sobreposição. Em bases grandes, os bytes do meio só são lidos se uma consulta selecionar esses registros. Uma alteração fora das amostras com o tamanho preservado pode passar despercebida.
 
@@ -112,7 +112,7 @@ KEY|mortos|1
 \section{Planejamento experimental}
 As amostras contêm 1.000, 10.000 e todos os registros (89.227 na NASA e 48.712 na DATATRAN). Em cada tamanho, as três árvores recebem a mesma ordem embaralhada. A semente da amostra é $2026+t+l$, com $t=0$ na base completa e $l$ igual ao comprimento do nome do leitor. A semente das consultas é $2026+t+13l$. Sorteiam-se valores da amostra. A cada dez posições, a de índice 7 recebe um valor ausente. A repetição tem prioridade a cada 17 posições e reutiliza a última chave da mesma coluna.
 
-A busca simples usa a designação do asteroide ou a latitude. Na complexa alternam-se designação e nome completo, ou latitude e \codigo{uf}. A coluna de estado reúne muitas linhas sob poucas chaves. Cada configuração teve dez repetições, alternando a ordem inicial das árvores. As saídas das três árvores coincidiram nas 420 comparações por lote e repetição, verificadas por SHA-256.
+A busca simples usa a designação do asteroide ou a latitude. Na complexa alternam-se designação e nome completo, ou latitude e \codigo{uf}. A coluna de estado reúne muitas linhas sob poucas chaves. As medições foram refeitas com o executável recompilado após a separação dos três TADs. Cada configuração teve dez repetições, alternando a ordem inicial das árvores. As saídas das três árvores coincidiram nas 420 comparações por lote e repetição, verificadas por SHA-256.
 
 Os intervalos usam \texttt{clock\_gettime(CLOCK\_MONOTONIC)}. O tempo de busca soma só as chamadas para localizar as chaves na árvore. O total também inclui leitura da consulta, união dos offsets e preparação da saída. A validação ocorre antes de iniciar o cronômetro da carga. Os arquivos foram lidos em execuções sucessivas, sem esvaziar a cache ou isolar o processador.
 
@@ -133,15 +133,15 @@ Coluna indexada: \texttt{asteroid\_designation}. A tabela apresenta média $\pm$
 \toprule
 Registros & Árvore & Construção (ms) & $\Delta$ (\%) & Comparações & Rotações & Mudanças de cor & Altura \\
 \midrule
-1.000 & ABB & 2,45 $\pm$ 0,23 & +0,0 & 11.297 & 0 & 0 & 23 \\
-1.000 & AVL & 2,31 $\pm$ 0,38 & -5,8 & 8.663 & 658 & 0 & 12 \\
-1.000 & RN & 2,42 $\pm$ 0,21 & -1,2 & 8.838 & 1.140 & 3.980 & 14 \\
-10.000 & ABB & 16,92 $\pm$ 3,35 & +0,0 & 143.599 & 0 & 0 & 30 \\
-10.000 & AVL & 15,03 $\pm$ 2,95 & -11,2 & 115.827 & 5.182 & 0 & 15 \\
-10.000 & RN & 16,45 $\pm$ 2,75 & -2,8 & 117.365 & 8.810 & 31.098 & 18 \\
-89.227 & ABB & 106,68 $\pm$ 6,37 & +0,0 & 1.442.167 & 0 & 0 & 33 \\
-89.227 & AVL & 106,59 $\pm$ 9,71 & -0,1 & 1.170.766 & 17.456 & 0 & 17 \\
-89.227 & RN & 108,38 $\pm$ 13,50 & +1,6 & 1.197.903 & 29.803 & 105.164 & 20 \\
+1.000 & ABB & 2,67 $\pm$ 0,37 & +0,0 & 11.297 & 0 & 0 & 23 \\
+1.000 & AVL & 2,47 $\pm$ 0,39 & -7,5 & 8.663 & 658 & 0 & 12 \\
+1.000 & RN & 2,58 $\pm$ 0,27 & -3,5 & 8.838 & 1.140 & 3.980 & 14 \\
+10.000 & ABB & 16,09 $\pm$ 3,25 & +0,0 & 143.599 & 0 & 0 & 30 \\
+10.000 & AVL & 14,32 $\pm$ 3,51 & -11,0 & 115.827 & 5.182 & 0 & 15 \\
+10.000 & RN & 15,52 $\pm$ 3,32 & -3,5 & 117.365 & 8.810 & 31.098 & 18 \\
+89.227 & ABB & 109,53 $\pm$ 10,50 & +0,0 & 1.442.167 & 0 & 0 & 33 \\
+89.227 & AVL & 93,72 $\pm$ 5,85 & -14,4 & 1.170.766 & 17.456 & 0 & 17 \\
+89.227 & RN & 101,09 $\pm$ 8,05 & -7,7 & 1.197.903 & 29.803 & 105.164 & 20 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -153,26 +153,26 @@ Registros & Árvore & Construção (ms) & $\Delta$ (\%) & Comparações & Rotaç
 \begin{picture}(145,72)
 \put(20,12){\line(1,0){120}}
 \put(20,12){\line(0,1){50}}
-\put(20,65){\makebox(0,0)[l]{\scriptsize Máximo: 108,376 ms}}
+\put(20,65){\makebox(0,0)[l]{\scriptsize Máximo: 109,528 ms}}
 \put(20,68){\makebox(0,0)[l]{\scriptsize Tempo (ms)}}
 \put(20,12.0){\line(-1,0){2}}
 \put(17,12.0){\makebox(0,0)[r]{\scriptsize 0,000}}
 \put(20,35.5){\line(-1,0){2}}
-\put(17,35.5){\makebox(0,0)[r]{\scriptsize 54,188}}
+\put(17,35.5){\makebox(0,0)[r]{\scriptsize 54,764}}
 \put(20,59.0){\line(-1,0){2}}
-\put(17,59.0){\makebox(0,0)[r]{\scriptsize 108,376}}
-\put(30,12){\color{black}\rule{4.2mm}{1.06mm}}
-\put(35,12){\color{gray!65}\rule{4.2mm}{1.00mm}}
-\put(40,12){\color{gray!25}\rule{4.2mm}{1.05mm}}
+\put(17,59.0){\makebox(0,0)[r]{\scriptsize 109,528}}
+\put(30,12){\color{black}\rule{4.2mm}{1.15mm}}
+\put(35,12){\color{gray!65}\rule{4.2mm}{1.06mm}}
+\put(40,12){\color{gray!25}\rule{4.2mm}{1.11mm}}
 \put(35,7){\makebox(0,0){\scriptsize 1.000}}
-\put(68,12){\color{black}\rule{4.2mm}{7.34mm}}
-\put(73,12){\color{gray!65}\rule{4.2mm}{6.52mm}}
-\put(78,12){\color{gray!25}\rule{4.2mm}{7.13mm}}
+\put(68,12){\color{black}\rule{4.2mm}{6.90mm}}
+\put(73,12){\color{gray!65}\rule{4.2mm}{6.15mm}}
+\put(78,12){\color{gray!25}\rule{4.2mm}{6.66mm}}
 \put(73,7){\makebox(0,0){\scriptsize 10.000}}
-\put(106,12){\color{black}\rule{4.2mm}{46.27mm}}
-\put(111,12){\color{gray!65}\rule{4.2mm}{46.22mm}}
-\put(116,12){\color{gray!25}\rule{4.2mm}{47.00mm}}
-\put(111,7){\makebox(0,0){\scriptsize 89227}}
+\put(106,12){\color{black}\rule{4.2mm}{47.00mm}}
+\put(111,12){\color{gray!65}\rule{4.2mm}{40.22mm}}
+\put(116,12){\color{gray!25}\rule{4.2mm}{43.38mm}}
+\put(111,7){\makebox(0,0){\scriptsize 89.227}}
 \put(35,0){\color{black}\rule{4mm}{3mm}}
 \put(40,1){\makebox(0,0)[l]{\scriptsize ABB}}
 \put(69,0){\color{gray!65}\rule{4mm}{3mm}}
@@ -186,7 +186,7 @@ Na base completa, a ABB atingiu 33 níveis e a AVL atingiu 17. O tempo de constr
 
 \newpage\section{Buscas --- NASA}
 
-Base completa com 89227 registros. Cada célula de tempo mostra média e desvio padrão amostral em ms. A coluna seguinte traz a média de comparações.
+Base completa com 89.227 registros. Cada célula de tempo mostra média e desvio padrão amostral em ms. A coluna seguinte traz a média de comparações.
 
 \subsection*{Simples}
 
@@ -196,10 +196,10 @@ Base completa com 89227 registros. Cada célula de tempo mostra média e desvio 
 \toprule
 Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \midrule
-1 & 0,00195 $\pm$ 0,00069 & 13 & 0,00191 $\pm$ 0,00073 & 13 & 0,00157 $\pm$ 0,00039 & 13 \\
-10 & 0,01406 $\pm$ 0,00323 & 169 & 0,01213 $\pm$ 0,00464 & 140 & 0,00968 $\pm$ 0,00363 & 129 \\
-100 & 0,10689 $\pm$ 0,05016 & 1.628 & 0,08325 $\pm$ 0,04171 & 1.378 & 0,07394 $\pm$ 0,02522 & 1.379 \\
-1.000 & 0,71308 $\pm$ 0,18974 & 15.843 & 0,57034 $\pm$ 0,15985 & 13.513 & 0,53553 $\pm$ 0,12563 & 13.615 \\
+1 & 0,00160 $\pm$ 0,00058 & 13 & 0,00184 $\pm$ 0,00114 & 13 & 0,00222 $\pm$ 0,00104 & 13 \\
+10 & 0,01640 $\pm$ 0,00772 & 169 & 0,00981 $\pm$ 0,00241 & 140 & 0,01040 $\pm$ 0,00573 & 129 \\
+100 & 0,09792 $\pm$ 0,05712 & 1.628 & 0,07508 $\pm$ 0,02495 & 1.378 & 0,07569 $\pm$ 0,02405 & 1.379 \\
+1.000 & 0,62079 $\pm$ 0,19920 & 15.843 & 0,53013 $\pm$ 0,11970 & 13.513 & 0,54713 $\pm$ 0,13830 & 13.615 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -209,30 +209,30 @@ Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \begin{picture}(145,72)
 \put(20,12){\line(1,0){120}}
 \put(20,12){\line(0,1){50}}
-\put(20,65){\makebox(0,0)[l]{\scriptsize Máximo: 0,713 ms}}
+\put(20,65){\makebox(0,0)[l]{\scriptsize Máximo: 0,621 ms}}
 \put(20,68){\makebox(0,0)[l]{\scriptsize Tempo (ms)}}
 \put(20,12.0){\line(-1,0){2}}
 \put(17,12.0){\makebox(0,0)[r]{\scriptsize 0,000}}
 \put(20,35.5){\line(-1,0){2}}
-\put(17,35.5){\makebox(0,0)[r]{\scriptsize 0,357}}
+\put(17,35.5){\makebox(0,0)[r]{\scriptsize 0,310}}
 \put(20,59.0){\line(-1,0){2}}
-\put(17,59.0){\makebox(0,0)[r]{\scriptsize 0,713}}
-\put(30,12){\color{black}\rule{4.2mm}{0.13mm}}
-\put(35,12){\color{gray!65}\rule{4.2mm}{0.13mm}}
-\put(40,12){\color{gray!25}\rule{4.2mm}{0.10mm}}
+\put(17,59.0){\makebox(0,0)[r]{\scriptsize 0,621}}
+\put(30,12){\color{black}\rule{4.2mm}{0.12mm}}
+\put(35,12){\color{gray!65}\rule{4.2mm}{0.14mm}}
+\put(40,12){\color{gray!25}\rule{4.2mm}{0.17mm}}
 \put(35,7){\makebox(0,0){\scriptsize 1}}
-\put(55,12){\color{black}\rule{4.2mm}{0.93mm}}
-\put(60,12){\color{gray!65}\rule{4.2mm}{0.80mm}}
-\put(65,12){\color{gray!25}\rule{4.2mm}{0.64mm}}
+\put(55,12){\color{black}\rule{4.2mm}{1.24mm}}
+\put(60,12){\color{gray!65}\rule{4.2mm}{0.74mm}}
+\put(65,12){\color{gray!25}\rule{4.2mm}{0.79mm}}
 \put(60,7){\makebox(0,0){\scriptsize 10}}
-\put(80,12){\color{black}\rule{4.2mm}{7.05mm}}
-\put(85,12){\color{gray!65}\rule{4.2mm}{5.49mm}}
-\put(90,12){\color{gray!25}\rule{4.2mm}{4.87mm}}
+\put(80,12){\color{black}\rule{4.2mm}{7.41mm}}
+\put(85,12){\color{gray!65}\rule{4.2mm}{5.68mm}}
+\put(90,12){\color{gray!25}\rule{4.2mm}{5.73mm}}
 \put(85,7){\makebox(0,0){\scriptsize 100}}
 \put(105,12){\color{black}\rule{4.2mm}{47.00mm}}
-\put(110,12){\color{gray!65}\rule{4.2mm}{37.59mm}}
-\put(115,12){\color{gray!25}\rule{4.2mm}{35.30mm}}
-\put(110,7){\makebox(0,0){\scriptsize 1000}}
+\put(110,12){\color{gray!65}\rule{4.2mm}{40.14mm}}
+\put(115,12){\color{gray!25}\rule{4.2mm}{41.42mm}}
+\put(110,7){\makebox(0,0){\scriptsize 1.000}}
 \put(35,0){\color{black}\rule{4mm}{3mm}}
 \put(40,1){\makebox(0,0)[l]{\scriptsize ABB}}
 \put(69,0){\color{gray!65}\rule{4mm}{3mm}}
@@ -250,9 +250,9 @@ Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \toprule
 Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \midrule
-10 & 0,02272 $\pm$ 0,00701 & 157 & 0,01864 $\pm$ 0,00356 & 142 & 0,01662 $\pm$ 0,00254 & 141 \\
-100 & 0,11081 $\pm$ 0,01168 & 1.675 & 0,10250 $\pm$ 0,01718 & 1.373 & 0,09354 $\pm$ 0,01032 & 1.340 \\
-1.000 & 1,13731 $\pm$ 0,86398 & 15.823 & 0,81764 $\pm$ 0,13164 & 13.656 & 0,71299 $\pm$ 0,12302 & 13.621 \\
+10 & 0,01902 $\pm$ 0,00265 & 157 & 0,01565 $\pm$ 0,00266 & 142 & 0,01517 $\pm$ 0,00191 & 141 \\
+100 & 0,12770 $\pm$ 0,02132 & 1.675 & 0,09044 $\pm$ 0,01210 & 1.373 & 0,09524 $\pm$ 0,01180 & 1.340 \\
+1.000 & 0,80809 $\pm$ 0,07999 & 15.823 & 0,67721 $\pm$ 0,05868 & 13.656 & 0,66590 $\pm$ 0,06442 & 13.621 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -262,26 +262,26 @@ Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \begin{picture}(145,72)
 \put(20,12){\line(1,0){120}}
 \put(20,12){\line(0,1){50}}
-\put(20,65){\makebox(0,0)[l]{\scriptsize Máximo: 1,137 ms}}
+\put(20,65){\makebox(0,0)[l]{\scriptsize Máximo: 0,808 ms}}
 \put(20,68){\makebox(0,0)[l]{\scriptsize Tempo (ms)}}
 \put(20,12.0){\line(-1,0){2}}
 \put(17,12.0){\makebox(0,0)[r]{\scriptsize 0,000}}
 \put(20,35.5){\line(-1,0){2}}
-\put(17,35.5){\makebox(0,0)[r]{\scriptsize 0,569}}
+\put(17,35.5){\makebox(0,0)[r]{\scriptsize 0,404}}
 \put(20,59.0){\line(-1,0){2}}
-\put(17,59.0){\makebox(0,0)[r]{\scriptsize 1,137}}
-\put(30,12){\color{black}\rule{4.2mm}{0.94mm}}
-\put(35,12){\color{gray!65}\rule{4.2mm}{0.77mm}}
-\put(40,12){\color{gray!25}\rule{4.2mm}{0.69mm}}
+\put(17,59.0){\makebox(0,0)[r]{\scriptsize 0,808}}
+\put(30,12){\color{black}\rule{4.2mm}{1.11mm}}
+\put(35,12){\color{gray!65}\rule{4.2mm}{0.91mm}}
+\put(40,12){\color{gray!25}\rule{4.2mm}{0.88mm}}
 \put(35,7){\makebox(0,0){\scriptsize 10}}
-\put(68,12){\color{black}\rule{4.2mm}{4.58mm}}
-\put(73,12){\color{gray!65}\rule{4.2mm}{4.24mm}}
-\put(78,12){\color{gray!25}\rule{4.2mm}{3.87mm}}
+\put(68,12){\color{black}\rule{4.2mm}{7.43mm}}
+\put(73,12){\color{gray!65}\rule{4.2mm}{5.26mm}}
+\put(78,12){\color{gray!25}\rule{4.2mm}{5.54mm}}
 \put(73,7){\makebox(0,0){\scriptsize 100}}
 \put(106,12){\color{black}\rule{4.2mm}{47.00mm}}
-\put(111,12){\color{gray!65}\rule{4.2mm}{33.79mm}}
-\put(116,12){\color{gray!25}\rule{4.2mm}{29.46mm}}
-\put(111,7){\makebox(0,0){\scriptsize 1000}}
+\put(111,12){\color{gray!65}\rule{4.2mm}{39.39mm}}
+\put(116,12){\color{gray!25}\rule{4.2mm}{38.73mm}}
+\put(111,7){\makebox(0,0){\scriptsize 1.000}}
 \put(35,0){\color{black}\rule{4mm}{3mm}}
 \put(40,1){\makebox(0,0)[l]{\scriptsize ABB}}
 \put(69,0){\color{gray!65}\rule{4mm}{3mm}}
@@ -301,15 +301,15 @@ Coluna indexada: \texttt{latitude}. A tabela apresenta média $\pm$ desvio padr�
 \toprule
 Registros & Árvore & Construção (ms) & $\Delta$ (\%) & Comparações & Rotações & Mudanças de cor & Altura \\
 \midrule
-1.000 & ABB & 3,30 $\pm$ 0,47 & +0,0 & 10.350 & 0 & 0 & 20 \\
-1.000 & AVL & 3,24 $\pm$ 0,53 & -1,9 & 8.704 & 672 & 0 & 12 \\
-1.000 & RN & 3,52 $\pm$ 0,44 & +6,7 & 8.810 & 1.143 & 4.136 & 14 \\
-10.000 & ABB & 25,65 $\pm$ 3,43 & +0,0 & 152.055 & 0 & 0 & 32 \\
-10.000 & AVL & 25,71 $\pm$ 4,22 & +0,2 & 120.763 & 6.935 & 0 & 16 \\
-10.000 & RN & 27,34 $\pm$ 3,16 & +6,6 & 121.998 & 11.746 & 41.664 & 19 \\
-48.712 & ABB & 112,63 $\pm$ 10,95 & +0,0 & 885.669 & 0 & 0 & 35 \\
-48.712 & AVL & 115,10 $\pm$ 10,56 & +2,2 & 702.605 & 33.752 & 0 & 19 \\
-48.712 & RN & 117,22 $\pm$ 8,23 & +4,1 & 712.745 & 57.170 & 201.677 & 21 \\
+1.000 & ABB & 3,29 $\pm$ 0,38 & +0,0 & 10.350 & 0 & 0 & 20 \\
+1.000 & AVL & 3,47 $\pm$ 0,35 & +5,5 & 8.704 & 672 & 0 & 12 \\
+1.000 & RN & 3,39 $\pm$ 0,43 & +3,3 & 8.810 & 1.143 & 4.136 & 14 \\
+10.000 & ABB & 24,85 $\pm$ 3,23 & +0,0 & 152.055 & 0 & 0 & 32 \\
+10.000 & AVL & 25,98 $\pm$ 3,44 & +4,5 & 120.763 & 6.935 & 0 & 16 \\
+10.000 & RN & 26,52 $\pm$ 2,22 & +6,7 & 121.998 & 11.746 & 41.664 & 19 \\
+48.712 & ABB & 108,91 $\pm$ 7,69 & +0,0 & 885.669 & 0 & 0 & 35 \\
+48.712 & AVL & 102,12 $\pm$ 4,27 & -6,2 & 702.605 & 33.752 & 0 & 19 \\
+48.712 & RN & 108,98 $\pm$ 6,04 & +0,1 & 712.745 & 57.170 & 201.677 & 21 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -321,26 +321,26 @@ Registros & Árvore & Construção (ms) & $\Delta$ (\%) & Comparações & Rotaç
 \begin{picture}(145,72)
 \put(20,12){\line(1,0){120}}
 \put(20,12){\line(0,1){50}}
-\put(20,65){\makebox(0,0)[l]{\scriptsize Máximo: 117,216 ms}}
+\put(20,65){\makebox(0,0)[l]{\scriptsize Máximo: 108,985 ms}}
 \put(20,68){\makebox(0,0)[l]{\scriptsize Tempo (ms)}}
 \put(20,12.0){\line(-1,0){2}}
 \put(17,12.0){\makebox(0,0)[r]{\scriptsize 0,000}}
 \put(20,35.5){\line(-1,0){2}}
-\put(17,35.5){\makebox(0,0)[r]{\scriptsize 58,608}}
+\put(17,35.5){\makebox(0,0)[r]{\scriptsize 54,492}}
 \put(20,59.0){\line(-1,0){2}}
-\put(17,59.0){\makebox(0,0)[r]{\scriptsize 117,216}}
-\put(30,12){\color{black}\rule{4.2mm}{1.32mm}}
-\put(35,12){\color{gray!65}\rule{4.2mm}{1.30mm}}
-\put(40,12){\color{gray!25}\rule{4.2mm}{1.41mm}}
+\put(17,59.0){\makebox(0,0)[r]{\scriptsize 108,985}}
+\put(30,12){\color{black}\rule{4.2mm}{1.42mm}}
+\put(35,12){\color{gray!65}\rule{4.2mm}{1.50mm}}
+\put(40,12){\color{gray!25}\rule{4.2mm}{1.46mm}}
 \put(35,7){\makebox(0,0){\scriptsize 1.000}}
-\put(68,12){\color{black}\rule{4.2mm}{10.28mm}}
-\put(73,12){\color{gray!65}\rule{4.2mm}{10.31mm}}
-\put(78,12){\color{gray!25}\rule{4.2mm}{10.96mm}}
+\put(68,12){\color{black}\rule{4.2mm}{10.72mm}}
+\put(73,12){\color{gray!65}\rule{4.2mm}{11.20mm}}
+\put(78,12){\color{gray!25}\rule{4.2mm}{11.44mm}}
 \put(73,7){\makebox(0,0){\scriptsize 10.000}}
-\put(106,12){\color{black}\rule{4.2mm}{45.16mm}}
-\put(111,12){\color{gray!65}\rule{4.2mm}{46.15mm}}
+\put(106,12){\color{black}\rule{4.2mm}{46.97mm}}
+\put(111,12){\color{gray!65}\rule{4.2mm}{44.04mm}}
 \put(116,12){\color{gray!25}\rule{4.2mm}{47.00mm}}
-\put(111,7){\makebox(0,0){\scriptsize 48712}}
+\put(111,7){\makebox(0,0){\scriptsize 48.712}}
 \put(35,0){\color{black}\rule{4mm}{3mm}}
 \put(40,1){\makebox(0,0)[l]{\scriptsize ABB}}
 \put(69,0){\color{gray!65}\rule{4mm}{3mm}}
@@ -354,7 +354,7 @@ Na base completa, a ABB atingiu 35 níveis e a AVL atingiu 19. O tempo de constr
 
 \newpage\section{Buscas --- DATATRAN}
 
-Base completa com 48712 registros. Cada célula de tempo mostra média e desvio padrão amostral em ms. A coluna seguinte traz a média de comparações.
+Base completa com 48.712 registros. Cada célula de tempo mostra média e desvio padrão amostral em ms. A coluna seguinte traz a média de comparações.
 
 \subsection*{Simples}
 
@@ -364,10 +364,10 @@ Base completa com 48712 registros. Cada célula de tempo mostra média e desvio 
 \toprule
 Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \midrule
-1 & 0,00181 $\pm$ 0,00077 & 15 & 0,00126 $\pm$ 0,00046 & 13 & 0,00150 $\pm$ 0,00036 & 16 \\
-10 & 0,01404 $\pm$ 0,00360 & 201 & 0,01200 $\pm$ 0,00424 & 156 & 0,01260 $\pm$ 0,00373 & 153 \\
-100 & 0,08375 $\pm$ 0,01234 & 1.859 & 0,07868 $\pm$ 0,01529 & 1.526 & 0,07052 $\pm$ 0,00648 & 1.471 \\
-1.000 & 0,75001 $\pm$ 0,16253 & 18.838 & 0,57043 $\pm$ 0,13076 & 15.100 & 0,59937 $\pm$ 0,13154 & 14.754 \\
+1 & 0,00179 $\pm$ 0,00063 & 15 & 0,00139 $\pm$ 0,00025 & 13 & 0,00163 $\pm$ 0,00052 & 16 \\
+10 & 0,01127 $\pm$ 0,00245 & 201 & 0,01179 $\pm$ 0,00271 & 156 & 0,01033 $\pm$ 0,00382 & 153 \\
+100 & 0,09570 $\pm$ 0,02471 & 1.859 & 0,07554 $\pm$ 0,01684 & 1.526 & 0,07838 $\pm$ 0,02186 & 1.471 \\
+1.000 & 0,71839 $\pm$ 0,16501 & 18.838 & 0,56438 $\pm$ 0,11063 & 15.100 & 0,64243 $\pm$ 0,16378 & 14.754 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -377,30 +377,30 @@ Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \begin{picture}(145,72)
 \put(20,12){\line(1,0){120}}
 \put(20,12){\line(0,1){50}}
-\put(20,65){\makebox(0,0)[l]{\scriptsize Máximo: 0,750 ms}}
+\put(20,65){\makebox(0,0)[l]{\scriptsize Máximo: 0,718 ms}}
 \put(20,68){\makebox(0,0)[l]{\scriptsize Tempo (ms)}}
 \put(20,12.0){\line(-1,0){2}}
 \put(17,12.0){\makebox(0,0)[r]{\scriptsize 0,000}}
 \put(20,35.5){\line(-1,0){2}}
-\put(17,35.5){\makebox(0,0)[r]{\scriptsize 0,375}}
+\put(17,35.5){\makebox(0,0)[r]{\scriptsize 0,359}}
 \put(20,59.0){\line(-1,0){2}}
-\put(17,59.0){\makebox(0,0)[r]{\scriptsize 0,750}}
-\put(30,12){\color{black}\rule{4.2mm}{0.11mm}}
-\put(35,12){\color{gray!65}\rule{4.2mm}{0.08mm}}
-\put(40,12){\color{gray!25}\rule{4.2mm}{0.09mm}}
+\put(17,59.0){\makebox(0,0)[r]{\scriptsize 0,718}}
+\put(30,12){\color{black}\rule{4.2mm}{0.12mm}}
+\put(35,12){\color{gray!65}\rule{4.2mm}{0.09mm}}
+\put(40,12){\color{gray!25}\rule{4.2mm}{0.11mm}}
 \put(35,7){\makebox(0,0){\scriptsize 1}}
-\put(55,12){\color{black}\rule{4.2mm}{0.88mm}}
-\put(60,12){\color{gray!65}\rule{4.2mm}{0.75mm}}
-\put(65,12){\color{gray!25}\rule{4.2mm}{0.79mm}}
+\put(55,12){\color{black}\rule{4.2mm}{0.74mm}}
+\put(60,12){\color{gray!65}\rule{4.2mm}{0.77mm}}
+\put(65,12){\color{gray!25}\rule{4.2mm}{0.68mm}}
 \put(60,7){\makebox(0,0){\scriptsize 10}}
-\put(80,12){\color{black}\rule{4.2mm}{5.25mm}}
-\put(85,12){\color{gray!65}\rule{4.2mm}{4.93mm}}
-\put(90,12){\color{gray!25}\rule{4.2mm}{4.42mm}}
+\put(80,12){\color{black}\rule{4.2mm}{6.26mm}}
+\put(85,12){\color{gray!65}\rule{4.2mm}{4.94mm}}
+\put(90,12){\color{gray!25}\rule{4.2mm}{5.13mm}}
 \put(85,7){\makebox(0,0){\scriptsize 100}}
 \put(105,12){\color{black}\rule{4.2mm}{47.00mm}}
-\put(110,12){\color{gray!65}\rule{4.2mm}{35.75mm}}
-\put(115,12){\color{gray!25}\rule{4.2mm}{37.56mm}}
-\put(110,7){\makebox(0,0){\scriptsize 1000}}
+\put(110,12){\color{gray!65}\rule{4.2mm}{36.92mm}}
+\put(115,12){\color{gray!25}\rule{4.2mm}{42.03mm}}
+\put(110,7){\makebox(0,0){\scriptsize 1.000}}
 \put(35,0){\color{black}\rule{4mm}{3mm}}
 \put(40,1){\makebox(0,0)[l]{\scriptsize ABB}}
 \put(69,0){\color{gray!65}\rule{4mm}{3mm}}
@@ -418,9 +418,9 @@ Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \toprule
 Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \midrule
-10 & 0,00999 $\pm$ 0,00210 & 125 & 0,00912 $\pm$ 0,00252 & 92 & 0,01122 $\pm$ 0,00278 & 90 \\
-100 & 0,07277 $\pm$ 0,01260 & 1.061 & 0,05983 $\pm$ 0,01482 & 926 & 0,07104 $\pm$ 0,01943 & 916 \\
-1.000 & 0,53805 $\pm$ 0,10337 & 11.629 & 0,41703 $\pm$ 0,07079 & 9.496 & 0,46682 $\pm$ 0,10655 & 9.390 \\
+10 & 0,01083 $\pm$ 0,00218 & 125 & 0,00778 $\pm$ 0,00175 & 92 & 0,00923 $\pm$ 0,00356 & 90 \\
+100 & 0,07576 $\pm$ 0,01636 & 1.061 & 0,06101 $\pm$ 0,00481 & 926 & 0,05737 $\pm$ 0,00855 & 916 \\
+1.000 & 0,54682 $\pm$ 0,10980 & 11.629 & 0,43461 $\pm$ 0,08721 & 9.496 & 0,43427 $\pm$ 0,05296 & 9.390 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -430,26 +430,26 @@ Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \begin{picture}(145,72)
 \put(20,12){\line(1,0){120}}
 \put(20,12){\line(0,1){50}}
-\put(20,65){\makebox(0,0)[l]{\scriptsize Máximo: 0,538 ms}}
+\put(20,65){\makebox(0,0)[l]{\scriptsize Máximo: 0,547 ms}}
 \put(20,68){\makebox(0,0)[l]{\scriptsize Tempo (ms)}}
 \put(20,12.0){\line(-1,0){2}}
 \put(17,12.0){\makebox(0,0)[r]{\scriptsize 0,000}}
 \put(20,35.5){\line(-1,0){2}}
-\put(17,35.5){\makebox(0,0)[r]{\scriptsize 0,269}}
+\put(17,35.5){\makebox(0,0)[r]{\scriptsize 0,273}}
 \put(20,59.0){\line(-1,0){2}}
-\put(17,59.0){\makebox(0,0)[r]{\scriptsize 0,538}}
-\put(30,12){\color{black}\rule{4.2mm}{0.87mm}}
-\put(35,12){\color{gray!65}\rule{4.2mm}{0.80mm}}
-\put(40,12){\color{gray!25}\rule{4.2mm}{0.98mm}}
+\put(17,59.0){\makebox(0,0)[r]{\scriptsize 0,547}}
+\put(30,12){\color{black}\rule{4.2mm}{0.93mm}}
+\put(35,12){\color{gray!65}\rule{4.2mm}{0.67mm}}
+\put(40,12){\color{gray!25}\rule{4.2mm}{0.79mm}}
 \put(35,7){\makebox(0,0){\scriptsize 10}}
-\put(68,12){\color{black}\rule{4.2mm}{6.36mm}}
-\put(73,12){\color{gray!65}\rule{4.2mm}{5.23mm}}
-\put(78,12){\color{gray!25}\rule{4.2mm}{6.21mm}}
+\put(68,12){\color{black}\rule{4.2mm}{6.51mm}}
+\put(73,12){\color{gray!65}\rule{4.2mm}{5.24mm}}
+\put(78,12){\color{gray!25}\rule{4.2mm}{4.93mm}}
 \put(73,7){\makebox(0,0){\scriptsize 100}}
 \put(106,12){\color{black}\rule{4.2mm}{47.00mm}}
-\put(111,12){\color{gray!65}\rule{4.2mm}{36.43mm}}
-\put(116,12){\color{gray!25}\rule{4.2mm}{40.78mm}}
-\put(111,7){\makebox(0,0){\scriptsize 1000}}
+\put(111,12){\color{gray!65}\rule{4.2mm}{37.36mm}}
+\put(116,12){\color{gray!25}\rule{4.2mm}{37.33mm}}
+\put(111,7){\makebox(0,0){\scriptsize 1.000}}
 \put(35,0){\color{black}\rule{4mm}{3mm}}
 \put(40,1){\makebox(0,0)[l]{\scriptsize ABB}}
 \put(69,0){\color{gray!65}\rule{4mm}{3mm}}
@@ -469,18 +469,18 @@ Nas bases completas, para 1.000 chaves, os tempos a seguir são médias $\pm$ de
 \toprule
 Base & Busca & Árvore & Carga & Leitura & Escrita & Total \\
 \midrule
-nasa & Simples & ABB & 12,94 $\pm$ 2,07 & 9,81 $\pm$ 2,20 & 1,25 $\pm$ 0,19 & 27,29 $\pm$ 4,28 \\
-nasa & Simples & AVL & 13,43 $\pm$ 2,27 & 9,18 $\pm$ 2,03 & 1,19 $\pm$ 0,22 & 26,88 $\pm$ 4,54 \\
-nasa & Simples & RN & 13,50 $\pm$ 2,44 & 8,84 $\pm$ 1,85 & 1,16 $\pm$ 0,21 & 26,42 $\pm$ 4,81 \\
-nasa & Complexa & ABB & 25,01 $\pm$ 3,01 & 8,75 $\pm$ 1,22 & 1,18 $\pm$ 0,20 & 38,54 $\pm$ 4,37 \\
-nasa & Complexa & AVL & 23,75 $\pm$ 2,87 & 9,04 $\pm$ 1,47 & 1,22 $\pm$ 0,20 & 37,39 $\pm$ 4,16 \\
-nasa & Complexa & RN & 23,09 $\pm$ 2,16 & 8,36 $\pm$ 0,83 & 1,14 $\pm$ 0,10 & 35,64 $\pm$ 3,20 \\
-datatran & Simples & ABB & 15,14 $\pm$ 1,99 & 1,92 $\pm$ 0,62 & 0,24 $\pm$ 0,06 & 19,04 $\pm$ 2,74 \\
-datatran & Simples & AVL & 16,99 $\pm$ 1,91 & 2,19 $\pm$ 0,70 & 0,26 $\pm$ 0,07 & 21,06 $\pm$ 2,48 \\
-datatran & Simples & RN & 16,83 $\pm$ 2,19 & 1,79 $\pm$ 0,37 & 0,22 $\pm$ 0,03 & 20,42 $\pm$ 2,44 \\
-datatran & Complexa & ABB & 19,40 $\pm$ 1,63 & 49,16 $\pm$ 5,18 & 9,94 $\pm$ 0,86 & 88,78 $\pm$ 6,95 \\
-datatran & Complexa & AVL & 19,04 $\pm$ 1,31 & 46,79 $\pm$ 2,46 & 9,46 $\pm$ 0,49 & 84,91 $\pm$ 4,68 \\
-datatran & Complexa & RN & 19,53 $\pm$ 2,26 & 47,58 $\pm$ 2,29 & 9,74 $\pm$ 0,51 & 86,99 $\pm$ 4,59 \\
+nasa & Simples & ABB & 12,76 $\pm$ 4,57 & 8,48 $\pm$ 1,56 & 1,13 $\pm$ 0,22 & 25,33 $\pm$ 6,93 \\
+nasa & Simples & AVL & 13,02 $\pm$ 1,77 & 8,66 $\pm$ 1,27 & 1,15 $\pm$ 0,16 & 25,85 $\pm$ 2,97 \\
+nasa & Simples & RN & 12,55 $\pm$ 1,91 & 8,99 $\pm$ 2,17 & 1,16 $\pm$ 0,20 & 25,63 $\pm$ 4,37 \\
+nasa & Complexa & ABB & 24,32 $\pm$ 2,80 & 8,28 $\pm$ 1,25 & 1,27 $\pm$ 0,53 & 37,01 $\pm$ 3,82 \\
+nasa & Complexa & AVL & 23,77 $\pm$ 2,21 & 7,86 $\pm$ 0,44 & 1,03 $\pm$ 0,08 & 35,63 $\pm$ 2,51 \\
+nasa & Complexa & RN & 23,60 $\pm$ 3,07 & 8,05 $\pm$ 0,82 & 1,08 $\pm$ 0,13 & 35,68 $\pm$ 3,87 \\
+datatran & Simples & ABB & 16,18 $\pm$ 2,87 & 1,74 $\pm$ 0,25 & 0,23 $\pm$ 0,04 & 19,92 $\pm$ 3,37 \\
+datatran & Simples & AVL & 14,99 $\pm$ 1,55 & 1,71 $\pm$ 0,21 & 0,23 $\pm$ 0,05 & 18,47 $\pm$ 1,83 \\
+datatran & Simples & RN & 17,25 $\pm$ 3,46 & 2,17 $\pm$ 0,84 & 0,27 $\pm$ 0,10 & 21,41 $\pm$ 4,51 \\
+datatran & Complexa & ABB & 17,88 $\pm$ 2,47 & 46,60 $\pm$ 1,95 & 9,31 $\pm$ 0,55 & 83,81 $\pm$ 5,48 \\
+datatran & Complexa & AVL & 17,88 $\pm$ 2,26 & 46,23 $\pm$ 1,97 & 9,09 $\pm$ 0,31 & 82,62 $\pm$ 4,25 \\
+datatran & Complexa & RN & 16,80 $\pm$ 1,77 & 45,56 $\pm$ 1,20 & 9,14 $\pm$ 0,35 & 80,86 $\pm$ 2,84 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -495,19 +495,19 @@ Nas bases completas, a tabela compara a validação da base com a carga dos índ
 \toprule
 Base & Chaves & Índices & Validar CSV & Restaurar índices & Execução total & CSV/total (\%) \\
 \midrule
-NASA & 1 & 1 & 0,50 $\pm$ 0,07 & 12,42 $\pm$ 2,49 & 13,08 $\pm$ 2,55 & 3,8 \\
-NASA & 1.000 & 1 & 0,52 $\pm$ 0,07 & 13,43 $\pm$ 2,27 & 26,88 $\pm$ 4,54 & 1,9 \\
-NASA & 1.000 & 2 & 0,52 $\pm$ 0,06 & 23,75 $\pm$ 2,87 & 37,39 $\pm$ 4,16 & 1,4 \\
-DATATRAN & 1 & 1 & 0,45 $\pm$ 0,09 & 14,17 $\pm$ 1,29 & 14,72 $\pm$ 1,35 & 3,1 \\
-DATATRAN & 1.000 & 1 & 0,50 $\pm$ 0,03 & 16,99 $\pm$ 1,91 & 21,06 $\pm$ 2,48 & 2,4 \\
-DATATRAN & 1.000 & 2 & 0,50 $\pm$ 0,06 & 19,04 $\pm$ 1,31 & 84,91 $\pm$ 4,68 & 0,6 \\
+NASA & 1 & 1 & 0,44 $\pm$ 0,09 & 11,04 $\pm$ 1,39 & 11,63 $\pm$ 1,43 & 3,8 \\
+NASA & 1.000 & 1 & 0,52 $\pm$ 0,07 & 13,02 $\pm$ 1,77 & 25,85 $\pm$ 2,97 & 2,0 \\
+NASA & 1.000 & 2 & 0,48 $\pm$ 0,05 & 23,77 $\pm$ 2,21 & 35,63 $\pm$ 2,51 & 1,4 \\
+DATATRAN & 1 & 1 & 0,50 $\pm$ 0,10 & 14,21 $\pm$ 1,56 & 14,81 $\pm$ 1,59 & 3,3 \\
+DATATRAN & 1.000 & 1 & 0,50 $\pm$ 0,05 & 14,99 $\pm$ 1,55 & 18,47 $\pm$ 1,83 & 2,7 \\
+DATATRAN & 1.000 & 2 & 0,49 $\pm$ 0,09 & 17,88 $\pm$ 2,26 & 82,62 $\pm$ 4,25 & 0,6 \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Com uma chave na NASA, conferir a base levou 0,50 ms e restaurar a AVL levou 12,42 ms, em média.
+Com uma chave na NASA, conferir a base levou 0,44 ms e restaurar a AVL levou 11,04 ms, em média.
 
-Com uma chave na DATATRAN, conferir a base levou 0,45 ms e restaurar a AVL levou 14,17 ms, em média.
+Com uma chave na DATATRAN, conferir a base levou 0,50 ms e restaurar a AVL levou 14,21 ms, em média.
 
 O programa confere as extremidades uma vez por lote. Acrescentar chaves ao lote aproveita essa leitura. Na busca complexa, o mesmo resumo serve aos dois índices, enquanto cada árvore precisa ser restaurada separadamente.
 
@@ -521,15 +521,15 @@ Com 100 chaves, pareamos os tempos de busca pela repetição, na mesma base comp
 \toprule
 Base & Busca & A / B & $\bar d$ (ms) & $s_d$ (ms) & $\Delta$ (\%) & $t$ & $p$ & Rejeita? \\
 \midrule
-nasa & Simples & ABB / AVL & +0,02363 & 0,06701 & +28,4 & 1,12 & 0,2936 & Não \\
-nasa & Simples & AVL / RN & +0,00932 & 0,05193 & +12,6 & 0,57 & 0,5844 & Não \\
-datatran & Complexa & ABB / AVL & +0,01294 & 0,01526 & +21,6 & 2,68 & 0,0251 & Sim \\
-datatran & Complexa & AVL / RN & -0,01121 & 0,02098 & -15,8 & -1,69 & 0,1254 & Não \\
+nasa & Simples & ABB / AVL & +0,02284 & 0,06691 & +30,4 & 1,08 & 0,3083 & Não \\
+nasa & Simples & AVL / RN & -0,00062 & 0,04440 & -0,8 & -0,04 & 0,9660 & Não \\
+datatran & Complexa & ABB / AVL & +0,01475 & 0,01866 & +24,2 & 2,50 & 0,0339 & Sim \\
+datatran & Complexa & AVL / RN & +0,00364 & 0,00958 & +6,4 & 1,20 & 0,2595 & Não \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Diferenças detectadas a 5\%: DATATRAN (ABB / AVL). O teste segue o procedimento para observações pareadas do NIST. Foram feitos quatro testes sem ajuste para comparações múltiplas. Com Bonferroni, o limiar seria 0,05/4 = 0,0125 e o único resultado com $p<0{,}05$ (DATATRAN, ABB/AVL, $p=0{,}0251$) deixaria de ser significativo. Dez pares dão pouca informação sobre a distribuição das diferenças.
+Diferenças detectadas a 5\%: DATATRAN (ABB / AVL). O teste segue o procedimento para observações pareadas do NIST. Foram feitos quatro testes sem ajuste para comparações múltiplas. Com Bonferroni, o limiar passa a 0,05/4 = 0,0125. Quantidade de testes abaixo desse limiar: 0 de quatro. Dez pares dão pouca informação sobre a distribuição das diferenças.
 
 \newpage\section{Discussão e conclusão}
 
@@ -539,7 +539,7 @@ Diferenças detectadas a 5\%: DATATRAN (ABB / AVL). O teste segue o procedimento
 
 \paragraph{3. O número de chaves afeta igualmente as duas buscas?} As duas fazem uma descida por chave. Na DATATRAN, com a AVL e 1.000 consultas, a busca simples por latitude fez 15.100 comparações; a complexa por latitude e UF fez 9.496. A árvore de estados tem menos chaves distintas, mas entrega listas longas para exportação.
 
-\paragraph{4. Quando a leitura domina?} No lote complexo da DATATRAN acima, a leitura por offset levou 46,79 ms de um total de 84,91 ms. As consultas encontraram 1.388.321 posições contando repetições e exportaram 48.492 registros. Gravar diretamente cada ocorrência exigiria 1.339.829 leituras e escritas adicionais. Essa diferença é uma contagem de operações evitadas; o tempo dessa alternativa não foi medido.
+\paragraph{4. Quando a leitura domina?} No lote complexo da DATATRAN acima, a leitura por offset levou 46,23 ms de um total de 82,62 ms. As consultas encontraram 1.388.321 posições contando repetições e exportaram 48.492 registros. Gravar diretamente cada ocorrência exigiria 1.339.829 leituras e escritas adicionais. Essa diferença é uma contagem de operações evitadas; o tempo dessa alternativa não foi medido.
 
 \paragraph{5. Os resultados se repetem entre bases?} As três árvores exportaram os mesmos registros nas dez repetições de cada configuração. Os tempos variaram entre repetições, conforme os desvios padrão. Com 100 chaves, 0 dos dois pares na NASA e 1 na DATATRAN tiveram diferença detectável. A baixa cardinalidade foi avaliada apenas na busca complexa da DATATRAN (coluna UF); as consultas da NASA e as tabelas de construção usam colunas de alta cardinalidade. Essas conclusões valem para as bases e as consultas medidas. Uma diferença pequena na busca pode ter pouco efeito no total quando muitos registros são exportados.
 
