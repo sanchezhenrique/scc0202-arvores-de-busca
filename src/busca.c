@@ -71,13 +71,13 @@ static bool executar_consultas(FILE *arquivo, INDICE **indices, int quantidade,
         ARVORE *arvore = indice_arvore(indices[i]);
         long anteriores = arvore_comparacoes(arvore);
         double inicio = tempo_ms();
-        NO *no = arvore_buscar(arvore, chave);
+        POSICOES *lista = arvore_buscar(arvore, chave);
 
         *tempo_busca += tempo_ms() - inicio;
-        *encontrados += no_quantidade(no);
+        *encontrados += posicoes_contar(lista);
         encontrou_indice = true;
         *comparacoes += arvore_comparacoes(arvore) - anteriores;
-        if (!adicionar_offsets(no_consultar_posicoes(no), offsets, total, capacidade)) {
+        if (!adicionar_offsets(posicoes_consultar(lista), offsets, total, capacidade)) {
           free(linha);
           return false;
         }
@@ -121,6 +121,9 @@ bool busca_executar(const char *leitor, const char *entrada,
     int i = carregados;
     indices[i] = indice_carregar(arquivos_indice[i], leitor, &marca);
     sucesso = indices[i] != NULL;
+    if (!sucesso) {
+      fprintf(stderr, "indice invalido ou incompativel com a base: %s\n", arquivos_indice[i]);
+    }
     if (sucesso) {
       carregados++;
       for (int j = 0; j < i; j++) {

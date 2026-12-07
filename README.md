@@ -40,7 +40,7 @@ Os CSVs usados nos exemplos estão em `dados/`; `indices/` e `resultados/` tamb�
 
 As notas de ABB orientam a comparação de chaves e a descida até uma folha. A AVL aplica as rotações simples e duplas. A rubro-negra segue as três correções da variante inclinada à esquerda apresentada em aula. A lista de offsets preserva todas as linhas com a mesma chave.
 
-A busca calcula uma marca do CSV uma vez por execução: tamanho, instante da última modificação (segundos e nanossegundos) e FNV-1a dos primeiros e últimos 64 KiB. Uma alteração no meio que conserve o tamanho e o instante pode escapar à verificação. Reconstrua os índices com os comandos acima se copiar, extrair ou modificar a base e o instante mudar. O formato binário usa os tipos nativos da máquina.
+A marca do CSV combina o tamanho com o hash FNV-1a dos primeiros e últimos 64 KiB. Copiar ou extrair a base preservando seu conteúdo mantém o índice válido. Uma alteração no meio do arquivo que preserve o tamanho pode escapar à verificação. O formato binário usa os tipos nativos da máquina.
 
 `VALIDATE_CSV_MS` mede a leitura dos metadados e das extremidades. `LOAD_INDEX_MS` mede a carga dos arquivos de índice, incluindo seus cabeçalhos e a restauração das árvores. `RESTORE_INDEX_MS` é outro nome para a mesma medida. `MATCHED_OFFSETS` conta todas as ocorrências, inclusive para chaves repetidas, e `OUTPUT_RECORDS` conta as posições únicas. Linhas em branco no arquivo de consultas são ignoradas. As posições têm tipo `off_t` de 64 bits; o acesso usa `ftello` e `fseeko`.
 

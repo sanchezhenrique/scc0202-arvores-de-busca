@@ -34,13 +34,13 @@ O mesmo executável atende às 89.227 aproximações de asteroides da NASA e aos
 \bottomrule\endfoot
 \codigo{main.c} & Lê os argumentos e seleciona o modo de execução.\\
 \codigo{leitores/csv.c} & Lê uma linha e separa os campos, respeitando as aspas do CSV.\\
-\codigo{tads/} & Implementa a ABB, a AVL e a rubro-negra, a busca por chave e a lista de posições de cada nó.\\
+\codigo{tads/} & Reúne os três TADs de árvore, a interface comum e o módulo de listas de offsets.\\
 \codigo{indice.c} & Constrói o índice sobre a coluna escolhida, verifica a base e restaura a árvore gravada.\\
 \codigo{consultas/} e \codigo{busca.c} & Interpretam cada consulta e reúnem as posições encontradas nos índices.\\
 \codigo{exportacao/} & Copia o cabeçalho e recupera cada linha pelo seu offset.\\
 \end{longtable}
 }
-Os TADs são opacos. O índice é definido em \codigo{indice.c}. As árvores compartilham um cabeçalho interno com a representação dos nós. Os módulos clientes recebem ponteiros e usam as funções dos cabeçalhos públicos para consultar ou liberar os dados.
+Os TADs são opacos. O índice é definido em \codigo{indice.c}. Cada árvore é um TAD próprio, com tipo e nó privados e as mesmas operações, acessado por uma interface comum. Só a lista de offsets é compartilhada. Os módulos clientes recebem ponteiros e usam as funções dos cabeçalhos públicos para consultar ou liberar os dados.
 
 \section{Estruturas implementadas}
 Cada árvore guarda um nó por chave distinta. O nó mantém o início e o fim de uma lista de offsets. Por exemplo, se dois acidentes têm a mesma latitude, a segunda inserção acrescenta uma posição ao fim da lista. A busca por essa latitude recupera os dois acidentes.
@@ -52,12 +52,12 @@ Na ABB, uma comparação decide se a busca termina ou continua pelo filho esquer
 
 A rubro-negra (RN) segue a variante inclinada à esquerda das notas de aula. Uma ligação vermelha isolada à direita pede rotação à esquerda. Duas vermelhas seguidas à esquerda pedem rotação à direita. Com os dois filhos vermelhos, invertem-se as cores. O procedimento termina com a raiz preta. Cada rotação elementar e cada mudança efetiva de cor têm seu próprio incremento no contador.
 
-Na criação, o programa seleciona uma tabela de operações para o tipo escolhido. A ABB acompanha a profundidade durante a inserção e mantém uma única altura para a árvore. A AVL guarda a altura em cada nó e a rubro-negra acrescenta a cor. As três usam a mesma busca por igualdade e a mesma lista de posições.
+Na criação, o programa seleciona uma tabela de operações para o tipo escolhido. A ABB acompanha a profundidade durante a inserção e mantém uma única altura para a árvore. A AVL guarda a altura em cada nó. A rubro-negra guarda a cor e calcula a altura por percurso iterativo. As três usam a mesma busca por igualdade e a mesma lista de posições.
 
 \subsection{Como salvar a árvore}
 O índice binário identifica o leitor, o caminho da base, a coluna, o tipo textual da chave e a árvore. Em pré-ordem, grava a chave, a altura, a cor, os offsets e um marcador para cada filho ausente. A carga usa esses marcadores para ligar novamente os nós na mesma posição. Uma pilha explícita também atende à ABB que cresce como uma lista.
 
-O índice guarda o tamanho e a data de modificação do CSV, com nanossegundos, além de um resumo FNV-1a das extremidades. São lidos até 64 KiB no começo e até 64 KiB no fim, sem sobreposição. Em bases grandes, os bytes do meio só são lidos se uma consulta selecionar esses registros. Uma alteração fora das amostras com o tamanho e a data preservados pode passar despercebida.
+O índice guarda o tamanho do CSV além de um resumo FNV-1a das extremidades. São lidos até 64 KiB no começo e até 64 KiB no fim, sem sobreposição. Em bases grandes, os bytes do meio só são lidos se uma consulta selecionar esses registros. Uma alteração fora das amostras com o tamanho preservado pode passar despercebida.
 
 \subsection{Busca e exportação}
 Cada linha \texttt{KEY|coluna|valor} escolhe a árvore da coluna. A busca simples usa um índice. A complexa reúne os resultados de dois ou mais índices de colunas distintas. No primeiro encontro com uma chave, a busca copia suas posições para um vetor. Repetir a chave ainda conta como busca, mas a marca no nó evita copiar a lista novamente. A marca dura apenas durante aquela execução.
@@ -133,15 +133,15 @@ Coluna indexada: \texttt{asteroid\_designation}. A tabela apresenta média $\pm$
 \toprule
 Registros & Árvore & Construção (ms) & $\Delta$ (\%) & Comparações & Rotações & Mudanças de cor & Altura \\
 \midrule
-1000 & ABB & 2,45 $\pm$ 0,23 & +0,0 & 11297 & 0 & 0 & 23 \\
-1000 & AVL & 2,31 $\pm$ 0,38 & -5,8 & 8663 & 658 & 0 & 12 \\
-1000 & RN & 2,42 $\pm$ 0,21 & -1,2 & 8838 & 1140 & 3980 & 14 \\
-10000 & ABB & 16,92 $\pm$ 3,35 & +0,0 & 143599 & 0 & 0 & 30 \\
-10000 & AVL & 15,03 $\pm$ 2,95 & -11,2 & 115827 & 5182 & 0 & 15 \\
-10000 & RN & 16,45 $\pm$ 2,75 & -2,8 & 117365 & 8810 & 31098 & 18 \\
-89227 & ABB & 106,68 $\pm$ 6,37 & +0,0 & 1442167 & 0 & 0 & 33 \\
-89227 & AVL & 106,59 $\pm$ 9,71 & -0,1 & 1170766 & 17456 & 0 & 17 \\
-89227 & RN & 108,38 $\pm$ 13,50 & +1,6 & 1197903 & 29803 & 105164 & 20 \\
+1.000 & ABB & 2,45 $\pm$ 0,23 & +0,0 & 11.297 & 0 & 0 & 23 \\
+1.000 & AVL & 2,31 $\pm$ 0,38 & -5,8 & 8.663 & 658 & 0 & 12 \\
+1.000 & RN & 2,42 $\pm$ 0,21 & -1,2 & 8.838 & 1.140 & 3.980 & 14 \\
+10.000 & ABB & 16,92 $\pm$ 3,35 & +0,0 & 143.599 & 0 & 0 & 30 \\
+10.000 & AVL & 15,03 $\pm$ 2,95 & -11,2 & 115.827 & 5.182 & 0 & 15 \\
+10.000 & RN & 16,45 $\pm$ 2,75 & -2,8 & 117.365 & 8.810 & 31.098 & 18 \\
+89.227 & ABB & 106,68 $\pm$ 6,37 & +0,0 & 1.442.167 & 0 & 0 & 33 \\
+89.227 & AVL & 106,59 $\pm$ 9,71 & -0,1 & 1.170.766 & 17.456 & 0 & 17 \\
+89.227 & RN & 108,38 $\pm$ 13,50 & +1,6 & 1.197.903 & 29.803 & 105.164 & 20 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -198,8 +198,8 @@ Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \midrule
 1 & 0,00195 $\pm$ 0,00069 & 13 & 0,00191 $\pm$ 0,00073 & 13 & 0,00157 $\pm$ 0,00039 & 13 \\
 10 & 0,01406 $\pm$ 0,00323 & 169 & 0,01213 $\pm$ 0,00464 & 140 & 0,00968 $\pm$ 0,00363 & 129 \\
-100 & 0,10689 $\pm$ 0,05016 & 1628 & 0,08325 $\pm$ 0,04171 & 1378 & 0,07394 $\pm$ 0,02522 & 1379 \\
-1000 & 0,71308 $\pm$ 0,18974 & 15843 & 0,57034 $\pm$ 0,15985 & 13513 & 0,53553 $\pm$ 0,12563 & 13615 \\
+100 & 0,10689 $\pm$ 0,05016 & 1.628 & 0,08325 $\pm$ 0,04171 & 1.378 & 0,07394 $\pm$ 0,02522 & 1.379 \\
+1.000 & 0,71308 $\pm$ 0,18974 & 15.843 & 0,57034 $\pm$ 0,15985 & 13.513 & 0,53553 $\pm$ 0,12563 & 13.615 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -251,8 +251,8 @@ Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \midrule
 10 & 0,02272 $\pm$ 0,00701 & 157 & 0,01864 $\pm$ 0,00356 & 142 & 0,01662 $\pm$ 0,00254 & 141 \\
-100 & 0,11081 $\pm$ 0,01168 & 1675 & 0,10250 $\pm$ 0,01718 & 1373 & 0,09354 $\pm$ 0,01032 & 1340 \\
-1000 & 1,13731 $\pm$ 0,86398 & 15823 & 0,81764 $\pm$ 0,13164 & 13656 & 0,71299 $\pm$ 0,12302 & 13621 \\
+100 & 0,11081 $\pm$ 0,01168 & 1.675 & 0,10250 $\pm$ 0,01718 & 1.373 & 0,09354 $\pm$ 0,01032 & 1.340 \\
+1.000 & 1,13731 $\pm$ 0,86398 & 15.823 & 0,81764 $\pm$ 0,13164 & 13.656 & 0,71299 $\pm$ 0,12302 & 13.621 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -301,15 +301,15 @@ Coluna indexada: \texttt{latitude}. A tabela apresenta média $\pm$ desvio padr�
 \toprule
 Registros & Árvore & Construção (ms) & $\Delta$ (\%) & Comparações & Rotações & Mudanças de cor & Altura \\
 \midrule
-1000 & ABB & 3,30 $\pm$ 0,47 & +0,0 & 10350 & 0 & 0 & 20 \\
-1000 & AVL & 3,24 $\pm$ 0,53 & -1,9 & 8704 & 672 & 0 & 12 \\
-1000 & RN & 3,52 $\pm$ 0,44 & +6,7 & 8810 & 1143 & 4136 & 14 \\
-10000 & ABB & 25,65 $\pm$ 3,43 & +0,0 & 152055 & 0 & 0 & 32 \\
-10000 & AVL & 25,71 $\pm$ 4,22 & +0,2 & 120763 & 6935 & 0 & 16 \\
-10000 & RN & 27,34 $\pm$ 3,16 & +6,6 & 121998 & 11746 & 41664 & 19 \\
-48712 & ABB & 112,63 $\pm$ 10,95 & +0,0 & 885669 & 0 & 0 & 35 \\
-48712 & AVL & 115,10 $\pm$ 10,56 & +2,2 & 702605 & 33752 & 0 & 19 \\
-48712 & RN & 117,22 $\pm$ 8,23 & +4,1 & 712745 & 57170 & 201677 & 21 \\
+1.000 & ABB & 3,30 $\pm$ 0,47 & +0,0 & 10.350 & 0 & 0 & 20 \\
+1.000 & AVL & 3,24 $\pm$ 0,53 & -1,9 & 8.704 & 672 & 0 & 12 \\
+1.000 & RN & 3,52 $\pm$ 0,44 & +6,7 & 8.810 & 1.143 & 4.136 & 14 \\
+10.000 & ABB & 25,65 $\pm$ 3,43 & +0,0 & 152.055 & 0 & 0 & 32 \\
+10.000 & AVL & 25,71 $\pm$ 4,22 & +0,2 & 120.763 & 6.935 & 0 & 16 \\
+10.000 & RN & 27,34 $\pm$ 3,16 & +6,6 & 121.998 & 11.746 & 41.664 & 19 \\
+48.712 & ABB & 112,63 $\pm$ 10,95 & +0,0 & 885.669 & 0 & 0 & 35 \\
+48.712 & AVL & 115,10 $\pm$ 10,56 & +2,2 & 702.605 & 33.752 & 0 & 19 \\
+48.712 & RN & 117,22 $\pm$ 8,23 & +4,1 & 712.745 & 57.170 & 201.677 & 21 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -366,8 +366,8 @@ Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \midrule
 1 & 0,00181 $\pm$ 0,00077 & 15 & 0,00126 $\pm$ 0,00046 & 13 & 0,00150 $\pm$ 0,00036 & 16 \\
 10 & 0,01404 $\pm$ 0,00360 & 201 & 0,01200 $\pm$ 0,00424 & 156 & 0,01260 $\pm$ 0,00373 & 153 \\
-100 & 0,08375 $\pm$ 0,01234 & 1859 & 0,07868 $\pm$ 0,01529 & 1526 & 0,07052 $\pm$ 0,00648 & 1471 \\
-1000 & 0,75001 $\pm$ 0,16253 & 18838 & 0,57043 $\pm$ 0,13076 & 15100 & 0,59937 $\pm$ 0,13154 & 14754 \\
+100 & 0,08375 $\pm$ 0,01234 & 1.859 & 0,07868 $\pm$ 0,01529 & 1.526 & 0,07052 $\pm$ 0,00648 & 1.471 \\
+1.000 & 0,75001 $\pm$ 0,16253 & 18.838 & 0,57043 $\pm$ 0,13076 & 15.100 & 0,59937 $\pm$ 0,13154 & 14.754 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -419,8 +419,8 @@ Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 Chaves & ABB (ms) & Comp. & AVL (ms) & Comp. & RN (ms) & Comp. \\
 \midrule
 10 & 0,00999 $\pm$ 0,00210 & 125 & 0,00912 $\pm$ 0,00252 & 92 & 0,01122 $\pm$ 0,00278 & 90 \\
-100 & 0,07277 $\pm$ 0,01260 & 1061 & 0,05983 $\pm$ 0,01482 & 926 & 0,07104 $\pm$ 0,01943 & 916 \\
-1000 & 0,53805 $\pm$ 0,10337 & 11629 & 0,41703 $\pm$ 0,07079 & 9496 & 0,46682 $\pm$ 0,10655 & 9390 \\
+100 & 0,07277 $\pm$ 0,01260 & 1.061 & 0,05983 $\pm$ 0,01482 & 926 & 0,07104 $\pm$ 0,01943 & 916 \\
+1.000 & 0,53805 $\pm$ 0,10337 & 11.629 & 0,41703 $\pm$ 0,07079 & 9.496 & 0,46682 $\pm$ 0,10655 & 9.390 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -496,11 +496,11 @@ Nas bases completas, a tabela compara a validação da base com a carga dos índ
 Base & Chaves & Índices & Validar CSV & Restaurar índices & Execução total & CSV/total (\%) \\
 \midrule
 NASA & 1 & 1 & 0,50 $\pm$ 0,07 & 12,42 $\pm$ 2,49 & 13,08 $\pm$ 2,55 & 3,8 \\
-NASA & 1000 & 1 & 0,52 $\pm$ 0,07 & 13,43 $\pm$ 2,27 & 26,88 $\pm$ 4,54 & 1,9 \\
-NASA & 1000 & 2 & 0,52 $\pm$ 0,06 & 23,75 $\pm$ 2,87 & 37,39 $\pm$ 4,16 & 1,4 \\
+NASA & 1.000 & 1 & 0,52 $\pm$ 0,07 & 13,43 $\pm$ 2,27 & 26,88 $\pm$ 4,54 & 1,9 \\
+NASA & 1.000 & 2 & 0,52 $\pm$ 0,06 & 23,75 $\pm$ 2,87 & 37,39 $\pm$ 4,16 & 1,4 \\
 DATATRAN & 1 & 1 & 0,45 $\pm$ 0,09 & 14,17 $\pm$ 1,29 & 14,72 $\pm$ 1,35 & 3,1 \\
-DATATRAN & 1000 & 1 & 0,50 $\pm$ 0,03 & 16,99 $\pm$ 1,91 & 21,06 $\pm$ 2,48 & 2,4 \\
-DATATRAN & 1000 & 2 & 0,50 $\pm$ 0,06 & 19,04 $\pm$ 1,31 & 84,91 $\pm$ 4,68 & 0,6 \\
+DATATRAN & 1.000 & 1 & 0,50 $\pm$ 0,03 & 16,99 $\pm$ 1,91 & 21,06 $\pm$ 2,48 & 2,4 \\
+DATATRAN & 1.000 & 2 & 0,50 $\pm$ 0,06 & 19,04 $\pm$ 1,31 & 84,91 $\pm$ 4,68 & 0,6 \\
 \bottomrule
 \end{tabular}
 \end{center}
@@ -529,7 +529,7 @@ datatran & Complexa & AVL / RN & -0,01121 & 0,02098 & -15,8 & -1,69 & 0,1254 & N
 \end{tabular}
 \end{center}
 
-Diferenças detectadas a 5\%: DATATRAN (ABB / AVL). O teste segue o procedimento para observações pareadas do NIST. Dez pares dão pouca informação sobre a distribuição das diferenças.
+Diferenças detectadas a 5\%: DATATRAN (ABB / AVL). O teste segue o procedimento para observações pareadas do NIST. Foram feitos quatro testes sem ajuste para comparações múltiplas. Com Bonferroni, o limiar seria 0,05/4 = 0,0125 e o único resultado com $p<0{,}05$ (DATATRAN, ABB/AVL, $p=0{,}0251$) deixaria de ser significativo. Dez pares dão pouca informação sobre a distribuição das diferenças.
 
 \newpage\section{Discussão e conclusão}
 
@@ -537,11 +537,11 @@ Diferenças detectadas a 5\%: DATATRAN (ABB / AVL). O teste segue o procedimento
 
 \paragraph{2. Qual o custo das rotações e recolorações?} A AVL e a rubro-negra acrescentam esses ajustes à inserção de chaves novas. Quando a chave se repete, basta anexar o offset. As tabelas de construção mostram por que a contagem de rotações sozinha é insuficiente para prever o tempo: o balanceamento também encurta as próximas descidas. Uma busca usa comparações e ponteiros e faz zero rotações e recolorações.
 
-\paragraph{3. O número de chaves afeta igualmente as duas buscas?} As duas fazem uma descida por chave. Na DATATRAN, com a AVL e 1.000 consultas, a busca simples por latitude fez 15100 comparações; a complexa por latitude e UF fez 9496. A árvore de estados tem menos chaves distintas, mas entrega listas longas para exportação.
+\paragraph{3. O número de chaves afeta igualmente as duas buscas?} As duas fazem uma descida por chave. Na DATATRAN, com a AVL e 1.000 consultas, a busca simples por latitude fez 15.100 comparações; a complexa por latitude e UF fez 9.496. A árvore de estados tem menos chaves distintas, mas entrega listas longas para exportação.
 
-\paragraph{4. Quando a leitura domina?} No lote complexo da DATATRAN acima, a leitura por offset levou 46,79 ms de um total de 84,91 ms. As consultas encontraram 1388321 posições contando repetições e exportaram 48492 registros. Gravar diretamente cada ocorrência exigiria 1339829 leituras e escritas adicionais. Essa diferença é uma contagem de operações evitadas; o tempo dessa alternativa não foi medido.
+\paragraph{4. Quando a leitura domina?} No lote complexo da DATATRAN acima, a leitura por offset levou 46,79 ms de um total de 84,91 ms. As consultas encontraram 1.388.321 posições contando repetições e exportaram 48.492 registros. Gravar diretamente cada ocorrência exigiria 1.339.829 leituras e escritas adicionais. Essa diferença é uma contagem de operações evitadas; o tempo dessa alternativa não foi medido.
 
-\paragraph{5. Os resultados se repetem entre bases?} As três árvores exportaram os mesmos registros nas dez repetições de cada configuração. Os tempos variaram entre repetições, conforme os desvios padrão. Com 100 chaves, 0 dos dois pares na NASA e 1 na DATATRAN tiveram diferença detectável. Essas conclusões valem para as bases e as consultas medidas. Uma diferença pequena na busca pode ter pouco efeito no total quando muitos registros são exportados.
+\paragraph{5. Os resultados se repetem entre bases?} As três árvores exportaram os mesmos registros nas dez repetições de cada configuração. Os tempos variaram entre repetições, conforme os desvios padrão. Com 100 chaves, 0 dos dois pares na NASA e 1 na DATATRAN tiveram diferença detectável. A baixa cardinalidade foi avaliada apenas na busca complexa da DATATRAN (coluna UF); as consultas da NASA e as tabelas de construção usam colunas de alta cardinalidade. Essas conclusões valem para as bases e as consultas medidas. Uma diferença pequena na busca pode ter pouco efeito no total quando muitos registros são exportados.
 
 \section*{Referências}
 \begin{itemize}

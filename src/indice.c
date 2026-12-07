@@ -43,7 +43,6 @@ bool marca_csv(FILE *arquivo, MARCA_CSV *marca) {
     return false;
   }
   marca->tamanho = info.st_size;
-  marca->modificacao = info.st_mtim;
   marca->hash = 14695981039346656037ULL;
   off_t inicio = info.st_size < limite ? info.st_size : limite;
   off_t fim = info.st_size - inicio;
@@ -66,7 +65,7 @@ static bool gravar_texto(FILE *arquivo, const char *texto) {
 
 static bool persistir(const char *nome, const INDICE *indice, const MARCA_CSV *marca) {
   FILE *arquivo = fopen(nome, "wb");
-  const char assinatura[8] = "TRB2ID3";
+  const char assinatura[8] = "TRB2ID4";
   bool sucesso;
 
   if (arquivo == NULL) {
@@ -79,8 +78,6 @@ static bool persistir(const char *nome, const INDICE *indice, const MARCA_CSV *m
             gravar_texto(arquivo, "texto") &&
             gravar_texto(arquivo, arvore_tipo(indice->arvore)) &&
             fwrite(&marca->tamanho, sizeof(marca->tamanho), 1, arquivo) == 1 &&
-            fwrite(&marca->modificacao.tv_sec, sizeof(marca->modificacao.tv_sec), 1, arquivo) == 1 &&
-            fwrite(&marca->modificacao.tv_nsec, sizeof(marca->modificacao.tv_nsec), 1, arquivo) == 1 &&
             fwrite(&marca->hash, sizeof(marca->hash), 1, arquivo) == 1 &&
             arvore_salvar(arquivo, indice->arvore);
   if (fclose(arquivo) != 0) {
@@ -221,7 +218,7 @@ INDICE *indice_carregar(const char *arquivo_indice,
     return NULL;
   }
   if (fread(assinatura, 1, 8, arquivo) != 8 || assinatura[7] != 0 ||
-      texto_comparar(assinatura, "TRB2ID3") != 0) {
+      texto_comparar(assinatura, "TRB2ID4") != 0) {
     fclose(arquivo);
     return NULL;
   }
@@ -240,10 +237,6 @@ INDICE *indice_carregar(const char *arquivo_indice,
        texto_comparar(tipo_arvore, "rubro_negra") == 0)) {
     if (fread(&esperada.tamanho, sizeof(esperada.tamanho), 1, arquivo) == 1 &&
         esperada.tamanho == marca->tamanho &&
-        fread(&esperada.modificacao.tv_sec, sizeof(esperada.modificacao.tv_sec), 1, arquivo) == 1 &&
-        esperada.modificacao.tv_sec == marca->modificacao.tv_sec &&
-        fread(&esperada.modificacao.tv_nsec, sizeof(esperada.modificacao.tv_nsec), 1, arquivo) == 1 &&
-        esperada.modificacao.tv_nsec == marca->modificacao.tv_nsec &&
         fread(&esperada.hash, sizeof(esperada.hash), 1, arquivo) == 1 &&
         esperada.hash == marca->hash) {
       indice->arvore = arvore_criar(tipo_arvore);

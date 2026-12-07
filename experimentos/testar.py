@@ -83,8 +83,9 @@ def testar(pasta, arvore):
         os.utime(dados, ns=(instante, instante))
         buscar("b", "KEY|b|igual\n", sucesso=False)
     dados.write_bytes(original)
-    os.utime(dados, ns=(instante, instante + 1000000000))
-    buscar("b", "KEY|b|igual\n", sucesso=False)
+    os.utime(dados, ns=(instante + 10**9,) * 2)
+    buscar("b", "KEY|b|igual\n")
+    assert saida.read_bytes() == original
     indexar("a")
     indice = pasta / "a"
     conteudo = indice.read_bytes()
