@@ -1,0 +1,10 @@
+KEY|asteroid_designation|2018 NV
+KEY|asteroid_fullname|       (2021 RS9)
+KEY|asteroid_designation|2022 AH
+KEY|asteroid_fullname|       (2019 YC)
+KEY|asteroid_designation|2022 OY78
+KEY|asteroid_fullname|437841 (1998 HD14)
+KEY|asteroid_designation|2020 TY
+KEY|asteroid_fullname|__inexistente_nasa_7
+KEY|asteroid_designation|2023 UZ2
+KEY|asteroid_fullname|       (2001 AV43)

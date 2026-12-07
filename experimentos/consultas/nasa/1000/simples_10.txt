@@ -1,0 +1,10 @@
+KEY|asteroid_designation|2024 TM2
+KEY|asteroid_designation|2020 XV6
+KEY|asteroid_designation|2024 SA
+KEY|asteroid_designation|2024 FE1
+KEY|asteroid_designation|2014 KP84
+KEY|asteroid_designation|2020 QJ
+KEY|asteroid_designation|2022 SD2
+KEY|asteroid_designation|__inexistente_nasa_7
+KEY|asteroid_designation|2015 TB25
+KEY|asteroid_designation|2025 FN2

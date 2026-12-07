@@ -1,0 +1,16 @@
+# Executável gerado pelo Makefile
+/trabalho
+
+# Cache do Python
+__pycache__/
+*.pyc
+
+# Arquivos temporários das medições
+/experimentos/indices/
+/experimentos/resultados/
+
+# Arquivos auxiliares da compilação do relatório
+/relatorio/*.aux
+/relatorio/*.log
+/relatorio/*.out
+/relatorio/*.toc

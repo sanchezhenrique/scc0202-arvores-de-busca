@@ -1,0 +1,10 @@
+KEY|latitude|-22,175283
+KEY|latitude|-16,643981
+KEY|latitude|-29,728042
+KEY|latitude|-23,85438719
+KEY|latitude|-19,153563
+KEY|latitude|-23,000902
+KEY|latitude|-31,7084541
+KEY|latitude|__inexistente_datatran_7
+KEY|latitude|-12,74245
+KEY|latitude|-24,95567056

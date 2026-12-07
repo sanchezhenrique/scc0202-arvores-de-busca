@@ -1,0 +1,10 @@
+KEY|asteroid_designation|2020 HT9
+KEY|asteroid_designation|2018 ER1
+KEY|asteroid_designation|2021 TH13
+KEY|asteroid_designation|2019 VA4
+KEY|asteroid_designation|2021 ED1
+KEY|asteroid_designation|2020 HX4
+KEY|asteroid_designation|2024 UU2
+KEY|asteroid_designation|__inexistente_nasa_7
+KEY|asteroid_designation|2001 UX4
+KEY|asteroid_designation|2021 CW2

@@ -1,0 +1,10 @@
+KEY|asteroid_designation|2008 DY22
+KEY|asteroid_designation|2013 RZ73
+KEY|asteroid_designation|2019 CU1
+KEY|asteroid_designation|2018 GY
+KEY|asteroid_designation|2023 RW3
+KEY|asteroid_designation|2019 AQ2
+KEY|asteroid_designation|2018 WA
+KEY|asteroid_designation|__inexistente_nasa_7
+KEY|asteroid_designation|2010 FV9
+KEY|asteroid_designation|2019 WG4

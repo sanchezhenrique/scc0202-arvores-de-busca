@@ -1,0 +1,10 @@
+KEY|asteroid_designation|2020 KN4
+KEY|asteroid_fullname|       (2015 SC17)
+KEY|asteroid_designation|612781
+KEY|asteroid_fullname|       (2016 FH60)
+KEY|asteroid_designation|2000 YS134
+KEY|asteroid_fullname|       (2022 UN20)
+KEY|asteroid_designation|2023 PZ
+KEY|asteroid_fullname|__inexistente_nasa_7
+KEY|asteroid_designation|2021 JN10
+KEY|asteroid_fullname|       (2023 PR)

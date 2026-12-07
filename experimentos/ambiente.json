@@ -1,0 +1,16 @@
+{
+  "sistema": "Linux-6.12.118+deb13-amd64-x86_64-with-glibc2.41",
+  "maquina": "x86_64",
+  "processador": "13th Gen Intel(R) Core(TM) i5-1334U",
+  "python": "3.13.5 (main, Aug 10 2026, 12:06:59) [GCC 14.2.0]",
+  "compilador": "cc (Debian 14.2.0-19) 14.2.0",
+  "opcoes_compilacao": "-D_POSIX_C_SOURCE=200809L -std=c99 -Wall -Wextra -Wpedantic -O2",
+  "semente": 2026,
+  "repeticoes": 10,
+  "tamanhos": [
+    1000,
+    10000,
+    0
+  ],
+  "observacao": "Linhas amostradas e embaralhadas com semente fixa."
+}
