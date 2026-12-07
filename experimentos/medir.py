@@ -19,7 +19,7 @@ CONSULTAS_COMPLEXAS = (10, 100, 1000)
 BASES = {
     "nasa": ("asteroids.csv", ",", "asteroid_designation",
              "asteroid_fullname"),
-    "datatran": ("datatran2026.csv", ";", "latitude", "longitude"),
+    "datatran": ("datatran2026.csv", ";", "latitude", "uf"),
 }
 
 
@@ -253,7 +253,7 @@ def gerar_resumos(linhas):
     metricas = ("BUILD_MS", "SAVE_INDEX_MS", "INSERT_COMPARISONS",
                 "TREE_HEIGHT", "ROTATIONS", "RECOLORS", "SEARCH_MS",
                 "SEARCH_COMPARISONS", "LOAD_INDEX_MS", "VALIDATE_CSV_MS", "RESTORE_INDEX_MS", "FETCH_MS",
-                "WRITE_MS", "TOTAL_MS", "OUTPUT_RECORDS")
+                "WRITE_MS", "TOTAL_MS", "MATCHED_OFFSETS", "OUTPUT_RECORDS")
     for chave, repeticoes in grupos.items():
         item = dict(zip(("READER", "TAMANHO", "TREE", "ETAPA",
                          "CONSULTAS", "COLUNA"), chave))
@@ -327,7 +327,7 @@ def salvar_ambiente():
         "compilador": subprocess.run(
             ["cc", "--version"], check=True, text=True,
             capture_output=True).stdout.splitlines()[0],
-        "opcoes_compilacao": "-D_POSIX_C_SOURCE=200809L -std=c99 -Wall -Wextra -Wpedantic -O2",
+        "opcoes_compilacao": "-D_FILE_OFFSET_BITS=64 -D_POSIX_C_SOURCE=200809L -std=c99 -Wall -Wextra -Wpedantic -O2",
         "semente": SEMENTE,
         "repeticoes": REPETICOES,
         "tamanhos": list(TAMANHOS),

@@ -11,8 +11,8 @@
 #include "tempo.h"
 
 static int comparar_offsets(const void *primeiro, const void *segundo) {
-  long a = *(const long *)primeiro;
-  long b = *(const long *)segundo;
+  off_t a = *(const off_t *)primeiro;
+  off_t b = *(const off_t *)segundo;
 
   if (a < b) {
     return -1;
@@ -20,14 +20,14 @@ static int comparar_offsets(const void *primeiro, const void *segundo) {
   return a > b;
 }
 
-static bool adicionar_offsets(POSICAO *posicao, long **offsets,
+static bool adicionar_offsets(POSICAO *posicao, off_t **offsets,
                               unsigned long *quantidade,
                               unsigned long *capacidade) {
   while (posicao != NULL) {
     if (*quantidade == *capacidade) {
       unsigned long nova_capacidade = *capacidade == 0 ? 128 : *capacidade * 2;
-      long *novo_vetor = realloc(*offsets,
-                                 nova_capacidade * sizeof(long));
+      off_t *novo_vetor = realloc(*offsets,
+                                 nova_capacidade * sizeof(*novo_vetor));
 
       if (novo_vetor == NULL) {
         return false;
@@ -42,9 +42,9 @@ static bool adicionar_offsets(POSICAO *posicao, long **offsets,
 }
 
 static bool executar_consultas(FILE *arquivo, INDICE **indices, int quantidade,
-                               long **offsets, unsigned long *total,
+                               off_t **offsets, unsigned long *total,
                                unsigned long *capacidade,
-                               long *consultas, long *comparacoes, double *tempo_busca) {
+                               unsigned long long *encontrados, long *consultas, long *comparacoes, double *tempo_busca) {
   char *linha;
 
   while ((linha = csv_ler_linha(arquivo)) != NULL) {
@@ -53,6 +53,14 @@ static bool executar_consultas(FILE *arquivo, INDICE **indices, int quantidade,
     bool encontrou_indice = false;
     int i;
 
+    const char *inicio = linha;
+    while (*inicio == ' ' || *inicio == '\t' || *inicio == '\r' || *inicio == '\n') {
+      inicio++;
+    }
+    if (*inicio == '\0') {
+      free(linha);
+      continue;
+    }
     if (!consulta_separar(linha, &coluna, &chave)) {
       free(linha);
       return false;
@@ -66,6 +74,7 @@ static bool executar_consultas(FILE *arquivo, INDICE **indices, int quantidade,
         NO *no = arvore_buscar(arvore, chave);
 
         *tempo_busca += tempo_ms() - inicio;
+        *encontrados += no_quantidade(no);
         encontrou_indice = true;
         *comparacoes += arvore_comparacoes(arvore) - anteriores;
         if (!adicionar_offsets(no_consultar_posicoes(no), offsets, total, capacidade)) {
@@ -91,25 +100,26 @@ bool busca_executar(const char *leitor, const char *entrada,
   FILE *consulta = NULL;
   FILE *dados = NULL;
   FILE *saida = NULL;
-  long *offsets = NULL;
+  off_t *offsets = NULL;
   unsigned long total = 0;
+  unsigned long long encontrados = 0;
   unsigned long capacidade = 0;
   int carregados = 0;
   long consultas = 0;
   long comparacoes = 0;
   double inicio = tempo_ms();
   double busca = 0, leitura = 0, escrita = 0;
-  unsigned long long resumo;
+  MARCA_CSV marca;
   dados = fopen(entrada, "rb");
   bool sucesso = quantidade_indices > 0 && dados != NULL &&
-                 resumo_arquivo(dados, &resumo) && fseek(dados, 0, SEEK_SET) == 0;
+                 marca_csv(dados, &marca);
   double inicio_indices = tempo_ms();
   double validacao = inicio_indices - inicio;
   indices = calloc(quantidade_indices, sizeof(*indices));
   sucesso = sucesso && indices != NULL;
   while (sucesso && carregados < quantidade_indices) {
     int i = carregados;
-    indices[i] = indice_carregar(arquivos_indice[i], leitor, resumo);
+    indices[i] = indice_carregar(arquivos_indice[i], leitor, &marca);
     sucesso = indices[i] != NULL;
     if (sucesso) {
       carregados++;
@@ -121,11 +131,11 @@ bool busca_executar(const char *leitor, const char *entrada,
     }
   }
   double restauracao = tempo_ms() - inicio_indices;
-  double carga = validacao + restauracao;
+
   if (sucesso) {
     consulta = fopen(arquivo_consulta, "rb");
     sucesso = consulta != NULL && executar_consultas(consulta, indices,
-        carregados, &offsets, &total, &capacidade, &consultas, &comparacoes, &busca);
+        carregados, &offsets, &total, &capacidade, &encontrados, &consultas, &comparacoes, &busca);
   }
   if (sucesso && total > 1) {
     unsigned long unicos = 1;
@@ -151,14 +161,12 @@ bool busca_executar(const char *leitor, const char *entrada,
   }
   if (sucesso) {
     printf("STATUS=OK\nINDEX_COUNT=%d\nQUERY_KEYS=%ld\n"
-           "SEARCH_COMPARISONS=%ld\nMATCHED_OFFSETS=%lu\n"
+           "SEARCH_COMPARISONS=%ld\nMATCHED_OFFSETS=%llu\n"
            "OUTPUT_RECORDS=%lu\nLOAD_INDEX_MS=%.6f\n"
            "VALIDATE_CSV_MS=%.6f\nRESTORE_INDEX_MS=%.6f\n"
            "SEARCH_MS=%.6f\nFETCH_MS=%.6f\nWRITE_MS=%.6f\nTOTAL_MS=%.6f\n",
-           carregados, consultas, comparacoes, total, total,
-           carga, validacao, restauracao, busca, leitura, escrita, tempo_ms() - inicio);
-  } else {
-    printf("STATUS=ERROR\nERRO=busca\n");
+           carregados, consultas, comparacoes, encontrados, total,
+           restauracao, validacao, restauracao, busca, leitura, escrita, tempo_ms() - inicio);
   }
   if (consulta != NULL) {
     fclose(consulta);

@@ -3,6 +3,7 @@
 #include "leitores/csv.h"
 
 #include <stdio.h>
+#include <sys/stat.h>
 #include <stdlib.h>
 #include "texto.h"
 #include "tempo.h"
@@ -18,18 +19,42 @@ static char delimitador_leitor(const char *leitor) {
   return texto_comparar(leitor, "nasa") == 0 ? ',' : ';';
 }
 
-/* Resumo de todos os bytes, inclusive quebras de linha e campos sem índice. */
-bool resumo_arquivo(FILE *arquivo, unsigned long long *resumo) {
+/* As duas pontas não se sobrepõem em arquivos menores que 128 KiB. */
+static bool hash_trecho(FILE *arquivo, size_t tamanho, unsigned long long *hash) {
   unsigned char bloco[8192];
-  size_t quantidade;
-  *resumo = 14695981039346656037ULL;
-  while ((quantidade = fread(bloco, 1, sizeof(bloco), arquivo)) > 0) {
-    for (size_t i = 0; i < quantidade; i++) {
-      *resumo ^= bloco[i];
-      *resumo *= 1099511628211ULL;
+  while (tamanho > 0) {
+    size_t n = tamanho < sizeof(bloco) ? tamanho : sizeof(bloco);
+    if (fread(bloco, 1, n, arquivo) != n) {
+      return false;
     }
+    for (size_t i = 0; i < n; i++) {
+      *hash ^= bloco[i];
+      *hash *= 1099511628211ULL;
+    }
+    tamanho -= n;
   }
-  return !ferror(arquivo);
+  return true;
+}
+
+bool marca_csv(FILE *arquivo, MARCA_CSV *marca) {
+  struct stat info;
+  const off_t limite = 65536;
+  if (fstat(fileno(arquivo), &info) != 0 || info.st_size < 0) {
+    return false;
+  }
+  marca->tamanho = info.st_size;
+  marca->modificacao = info.st_mtim;
+  marca->hash = 14695981039346656037ULL;
+  off_t inicio = info.st_size < limite ? info.st_size : limite;
+  off_t fim = info.st_size - inicio;
+  if (fim > limite) {
+    fim = limite;
+  }
+  return fseeko(arquivo, 0, SEEK_SET) == 0 &&
+         hash_trecho(arquivo, inicio, &marca->hash) &&
+         fseeko(arquivo, info.st_size - fim, SEEK_SET) == 0 &&
+         hash_trecho(arquivo, fim, &marca->hash) &&
+         fseeko(arquivo, 0, SEEK_SET) == 0;
 }
 
 static bool gravar_texto(FILE *arquivo, const char *texto) {
@@ -39,9 +64,9 @@ static bool gravar_texto(FILE *arquivo, const char *texto) {
          fwrite(texto, 1, tamanho, arquivo) == tamanho;
 }
 
-static bool persistir(const char *nome, const INDICE *indice, unsigned long long resumo) {
+static bool persistir(const char *nome, const INDICE *indice, const MARCA_CSV *marca) {
   FILE *arquivo = fopen(nome, "wb");
-  const char assinatura[8] = "TRB2ID2";
+  const char assinatura[8] = "TRB2ID3";
   bool sucesso;
 
   if (arquivo == NULL) {
@@ -53,8 +78,11 @@ static bool persistir(const char *nome, const INDICE *indice, unsigned long long
             gravar_texto(arquivo, indice->coluna) &&
             gravar_texto(arquivo, "texto") &&
             gravar_texto(arquivo, arvore_tipo(indice->arvore)) &&
-            fwrite(&resumo, sizeof(resumo), 1, arquivo) == 1 &&
-            arvore_salvar_no(arquivo, arvore_raiz(indice->arvore));
+            fwrite(&marca->tamanho, sizeof(marca->tamanho), 1, arquivo) == 1 &&
+            fwrite(&marca->modificacao.tv_sec, sizeof(marca->modificacao.tv_sec), 1, arquivo) == 1 &&
+            fwrite(&marca->modificacao.tv_nsec, sizeof(marca->modificacao.tv_nsec), 1, arquivo) == 1 &&
+            fwrite(&marca->hash, sizeof(marca->hash), 1, arquivo) == 1 &&
+            arvore_salvar(arquivo, indice->arvore);
   if (fclose(arquivo) != 0) {
     sucesso = false;
   }
@@ -82,7 +110,7 @@ bool indice_construir(const char *leitor, const char *entrada,
   char *campo;
   long indice_coluna = 0;
   char delimitador = delimitador_leitor(leitor);
-  unsigned long long resumo;
+  MARCA_CSV marca;
   long registros = 0;
   INDICE indice = {0};
   double inicio_construcao;
@@ -94,16 +122,14 @@ bool indice_construir(const char *leitor, const char *entrada,
   if ((texto_comparar(leitor, "nasa") != 0 && texto_comparar(leitor, "datatran") != 0) ||
       (texto_comparar(tipo_arvore, "abb") != 0 && texto_comparar(tipo_arvore, "avl") != 0 &&
        texto_comparar(tipo_arvore, "rubro_negra") != 0)) {
-    printf("STATUS=ERROR\nERRO=leitor_ou_arvore_invalida\n");
     return false;
   }
   arquivo = fopen(entrada, "rb");
   if (arquivo == NULL) {
-    printf("STATUS=ERROR\nERRO=input\n");
     return false;
   }
   inicio_construcao = tempo_ms();
-  if (!resumo_arquivo(arquivo, &resumo) || fseek(arquivo, 0, SEEK_SET) != 0) {
+  if (!marca_csv(arquivo, &marca)) {
     fclose(arquivo);
     return false;
   }
@@ -118,7 +144,6 @@ bool indice_construir(const char *leitor, const char *entrada,
   if (!achou || texto_tamanho(coluna) >= sizeof(indice.coluna) ||
       texto_tamanho(entrada) >= sizeof(indice.caminho)) {
     fclose(arquivo);
-    printf("STATUS=ERROR\nERRO=coluna_ou_caminho\n");
     return false;
   }
   indice.arvore = arvore_criar(tipo_arvore);
@@ -130,7 +155,7 @@ bool indice_construir(const char *leitor, const char *entrada,
   texto_copiar(indice.coluna, coluna);
   texto_copiar(indice.caminho, entrada);
   while (limite == 0 || registros < limite) {
-    long offset = ftell(arquivo);
+    off_t offset = ftello(arquivo);
     linha = csv_ler_linha(arquivo);
     if (linha == NULL) {
       if (!feof(arquivo)) {
@@ -165,7 +190,7 @@ bool indice_construir(const char *leitor, const char *entrada,
   fclose(arquivo);
 
   inicio_gravacao = tempo_ms();
-  sucesso = persistir(arquivo_indice, &indice, resumo);
+  sucesso = persistir(arquivo_indice, &indice, &marca);
   fim_gravacao = tempo_ms();
   if (sucesso) {
     printf("STATUS=OK\nTREE=%s\nKEY=%s\nINPUT_RECORDS=%ld\n"
@@ -178,27 +203,25 @@ bool indice_construir(const char *leitor, const char *entrada,
            arvore_recores(indice.arvore),
            fim_construcao - inicio_construcao,
            fim_gravacao - inicio_gravacao);
-  } else {
-    printf("STATUS=ERROR\nERRO=gravacao_indice\n");
   }
   arvore_apagar(&indice.arvore);
   return sucesso;
 }
 
 INDICE *indice_carregar(const char *arquivo_indice,
-                     const char *leitor, unsigned long long resumo) {
+                     const char *leitor, const MARCA_CSV *marca) {
   FILE *arquivo = fopen(arquivo_indice, "rb");
   char assinatura[8] = {0};
   char tipo_chave[16];
   char tipo_arvore[24];
-  unsigned long long esperado;
+  MARCA_CSV esperada;
   bool sucesso = false;
 
   if (arquivo == NULL) {
     return NULL;
   }
   if (fread(assinatura, 1, 8, arquivo) != 8 || assinatura[7] != 0 ||
-      texto_comparar(assinatura, "TRB2ID2") != 0) {
+      texto_comparar(assinatura, "TRB2ID3") != 0) {
     fclose(arquivo);
     return NULL;
   }
@@ -215,7 +238,14 @@ INDICE *indice_carregar(const char *arquivo_indice,
       texto_comparar(tipo_chave, "texto") == 0 && texto_comparar(indice->leitor, leitor) == 0 &&
       (texto_comparar(tipo_arvore, "abb") == 0 || texto_comparar(tipo_arvore, "avl") == 0 ||
        texto_comparar(tipo_arvore, "rubro_negra") == 0)) {
-    if (fread(&esperado, sizeof(esperado), 1, arquivo) == 1 && esperado == resumo) {
+    if (fread(&esperada.tamanho, sizeof(esperada.tamanho), 1, arquivo) == 1 &&
+        esperada.tamanho == marca->tamanho &&
+        fread(&esperada.modificacao.tv_sec, sizeof(esperada.modificacao.tv_sec), 1, arquivo) == 1 &&
+        esperada.modificacao.tv_sec == marca->modificacao.tv_sec &&
+        fread(&esperada.modificacao.tv_nsec, sizeof(esperada.modificacao.tv_nsec), 1, arquivo) == 1 &&
+        esperada.modificacao.tv_nsec == marca->modificacao.tv_nsec &&
+        fread(&esperada.hash, sizeof(esperada.hash), 1, arquivo) == 1 &&
+        esperada.hash == marca->hash) {
       indice->arvore = arvore_criar(tipo_arvore);
       sucesso = indice->arvore != NULL && arvore_carregar(arquivo, indice->arvore) &&
                 fgetc(arquivo) == EOF && !ferror(arquivo);

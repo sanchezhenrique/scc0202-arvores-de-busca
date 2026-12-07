@@ -1,3 +1,4 @@
+/* Operações usadas no projeto para comparar e copiar chaves sem string.h. */
 #include "texto.h"
 
 int texto_comparar(const char *a, const char *b) {

@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+from scipy.stats import t as distribuicao_t
 
 
 def ler_csv(nome):
@@ -73,13 +74,13 @@ def grafico(resumo, leitor, etapa, tamanho, consultas, coluna, legenda,
               r"\put(20,12){\line(1,0){120}}",
               r"\put(20,12){\line(0,1){50}}",
               r"\put(20,65){\makebox(0,0)[l]{\scriptsize " +
-              "Máximo: {:.3f} ms".format(maior) + "}}",
+              "Máximo: {:.3f} ms".format(maior).replace(".", ",") + "}}",
               r"\put(20,68){\makebox(0,0)[l]{\scriptsize Tempo (ms)}}"]
     for fracao in (0, 0.5, 1):
         y = 12 + fracao * altura_maxima
         codigo.append(r"\put(20,{}){{\line(-1,0){{2}}}}".format(y))
-        codigo.append(r"\put(17,{}){{\makebox(0,0)[r]{{\scriptsize {:.3f}}}}}".format(
-            y, fracao * maior))
+        codigo.append(r"\put(17,{}){{\makebox(0,0)[r]{{\scriptsize {}}}}}".format(
+            y, f"{fracao * maior:.3f}".replace(".", ",")))
     for grupo, serie in enumerate(dados):
         centro = inicio_x + grupo * passo_grupo
         for indice, valor in enumerate(serie):
@@ -123,7 +124,7 @@ def fazer_relatorio():
 \usepackage{lmodern}
 \usepackage[margin=2.1cm]{geometry}
 \usepackage{amsmath,amssymb,booktabs,longtable,array}
-\usepackage{fancyvrb,xcolor}
+\usepackage{fancyvrb,xcolor,url}
 \setlength{\parskip}{0.35em}
 \setlength{\parindent}{1.2em}
 \setlength{\emergencystretch}{2em}
@@ -142,7 +143,7 @@ def fazer_relatorio():
 \section{Funcionamento do programa}
 O programa \codigo{trabalho}, escrito em C, tem dois modos. Em \codigo{index}, lê um CSV, insere as chaves e suas posições na árvore escolhida e grava o índice. Em \codigo{search}, carrega um ou mais índices, procura as chaves da consulta e grava os registros encontrados no formato original.
 
-O mesmo executável atende às 89.227 aproximações de asteroides da NASA e aos 48.712 acidentes da DATATRAN. A opção \codigo{--reader} seleciona o delimitador: vírgula para \codigo{nasa} e ponto e vírgula para \codigo{datatran}. As chaves são comparadas como texto. Assim, uma latitude mantém a vírgula decimal e um campo vazio também pode ser consultado.
+O mesmo executável atende às 89.227 aproximações de asteroides da NASA e aos 48.712 acidentes da DATATRAN. A opção \codigo{--reader} seleciona o delimitador: vírgula para \codigo{nasa} e ponto e vírgula para \codigo{datatran}. A ordem das chaves é lexicográfica, inclusive para colunas numéricas. Por exemplo, 10 precede 2. As consultas comparam o texto por igualdade exata. Assim, uma latitude mantém a vírgula decimal e um campo vazio também pode ser consultado.
 
 \section{Organização do código}
 {\small
@@ -163,29 +164,29 @@ Os TADs são opacos. O índice é definido em \codigo{indice.c}. As árvores com
 \section{Estruturas implementadas}
 Cada árvore guarda um nó por chave distinta. O nó mantém o início e o fim de uma lista de offsets. Por exemplo, se dois acidentes têm a mesma latitude, a segunda inserção acrescenta uma posição ao fim da lista. A busca por essa latitude recupera os dois acidentes.
 
-Na indexação, o leitor procura a coluna no cabeçalho. Antes de ler cada registro, guarda a posição com \texttt{ftell}. O leitor separa os campos até a coluna desejada no espaço da própria linha. Reconhece aspas, delimitadores dentro de campos e aspas duplicadas. Um campo vazio também pode ser chave. Cada linha é liberada após a inserção.
+Na indexação, o leitor procura a coluna no cabeçalho. Antes de ler cada registro, guarda a posição com \texttt{ftello}. O leitor separa os campos até a coluna desejada no espaço da própria linha. Reconhece aspas, delimitadores dentro de campos e aspas duplicadas. Um campo vazio também pode ser chave. Cada linha é liberada após a inserção.
 
 \subsection{As três árvores}
 Na ABB, uma comparação decide se a busca termina ou continua pelo filho esquerdo ou direito. Uma chave nova ocupa uma posição livre. Na AVL, a inserção também atualiza as alturas no caminho de volta à raiz. Se a diferença entre as alturas dos filhos chega a dois, uma rotação simples corrige um ramo externo. Para um ramo interno, a primeira rotação alinha o filho e a segunda corrige o ancestral. A altura conta níveis: a árvore vazia tem altura zero e uma folha tem altura um.
 
 A rubro-negra (RN) segue a variante inclinada à esquerda das notas de aula. Uma ligação vermelha isolada à direita pede rotação à esquerda. Duas vermelhas seguidas à esquerda pedem rotação à direita. Com os dois filhos vermelhos, invertem-se as cores. O procedimento termina com a raiz preta. Cada rotação elementar e cada mudança efetiva de cor têm seu próprio incremento no contador.
 
-As três árvores compartilham a busca e a lista de posições de \codigo{arvore.c}. Para ajustar os ancestrais, o programa sobe pelos ponteiros para o pai.
+Na criação, o programa seleciona uma tabela de operações para o tipo escolhido. A ABB acompanha a profundidade durante a inserção e mantém uma única altura para a árvore. A AVL guarda a altura em cada nó e a rubro-negra acrescenta a cor. As três usam a mesma busca por igualdade e a mesma lista de posições.
 
 \subsection{Como salvar a árvore}
 O índice binário identifica o leitor, o caminho da base, a coluna, o tipo textual da chave e a árvore. Em pré-ordem, grava a chave, a altura, a cor, os offsets e um marcador para cada filho ausente. A carga usa esses marcadores para ligar novamente os nós na mesma posição. Uma pilha explícita também atende à ABB que cresce como uma lista.
 
-Os índices guardam um resumo FNV-1a de 64 bits do CSV. A carga recalcula o resumo em blocos uma vez por execução, mesmo com vários índices. Isso acrescenta uma leitura sequencial para verificar a integridade. As chaves são localizadas na árvore e os registros são recuperados pelos offsets.
+O índice guarda o tamanho e a data de modificação do CSV, com nanossegundos, além de um resumo FNV-1a das extremidades. São lidos até 64 KiB no começo e até 64 KiB no fim, sem sobreposição. Em bases grandes, os bytes do meio só são lidos se uma consulta selecionar esses registros. Uma alteração fora das amostras com o tamanho e a data preservados pode passar despercebida.
 
 \subsection{Busca e exportação}
 Cada linha \texttt{KEY|coluna|valor} escolhe a árvore da coluna. A busca simples usa um índice. A complexa reúne os resultados de dois ou mais índices de colunas distintas. No primeiro encontro com uma chave, a busca copia suas posições para um vetor. Repetir a chave ainda conta como busca, mas a marca no nó evita copiar a lista novamente. A marca dura apenas durante aquela execução.
 
-Uma dificuldade é que consultas em colunas diferentes podem alcançar a mesma linha. Ordenar os offsets coloca essas ocorrências lado a lado. Uma passagem pelo vetor deixa uma posição de cada grupo. A exportação copia o cabeçalho e, para cada offset restante, usa \texttt{fseek}, lê a linha, escreve e libera o espaço. Assim, mesmo quando todos os registros aparecem, só uma linha de dados precisa ficar na memória.
+Uma dificuldade é que consultas em colunas diferentes podem alcançar a mesma linha. Ordenar os offsets coloca essas ocorrências lado a lado. Uma passagem pelo vetor deixa uma posição de cada grupo. A exportação copia o cabeçalho e, para cada offset restante, usa \texttt{fseeko}, lê a linha, escreve e libera o espaço. Assim, mesmo quando todos os registros aparecem, só uma linha de dados precisa ficar na memória.
 
 \subsection{Custos}
 Sejam $n$ o número de registros indexados, $d$ o de chaves distintas e $h$ a altura. Inserir e buscar custam $O(h)$ comparações. Se duas chaves têm um prefixo comum longo, a comparação textual também percorre esse prefixo. Na ABB, a ordem aleatória das chaves distintas dá altura esperada $O(\log(d+1))$. Em ordem crescente, a altura chega a $d$ e construir o índice pode custar $O(n d)$. Na AVL e na RN, a construção custa $O(n\log(d+1))$ comparações no pior caso. A memória do índice é proporcional aos $n$ offsets, aos $d$ nós e aos bytes das chaves distintas.
 
-Para $q$ consultas, há até $O(qh)$ comparações na árvore. A seleção da coluna percorre até $p$ índices por consulta. Se $k$ posições são reunidas, a ordenação por comparação custa tipicamente $O(k\log k)$ e a compactação custa $O(k)$. O vetor usa $O(k)$ posições. Para $u$ posições únicas há $u$ acessos diretos e a cópia dos bytes dessas linhas. Verificar os $B$ bytes da base custa $O(B)$.
+Para $q$ consultas, há até $O(qh)$ comparações na árvore. A seleção da coluna percorre até $p$ índices por consulta. Se $k$ posições são reunidas, a ordenação por comparação custa tipicamente $O(k\log k)$ e a compactação custa $O(k)$. O vetor usa $O(k)$ posições. Para $u$ posições únicas há $u$ acessos diretos e a cópia dos bytes dessas linhas. A validação lê no máximo 128 KiB por lote.
 
 \newpage
 \section{Compilação e exemplos de execução}
@@ -230,16 +231,16 @@ KEY|mortos|1
 \section{Planejamento experimental}
 As amostras contêm 1.000, 10.000 e todos os registros (89.227 na NASA e 48.712 na DATATRAN). Em cada tamanho, as três árvores recebem a mesma ordem embaralhada. A semente da amostra é $2026+t+l$, com $t=0$ na base completa e $l$ igual ao comprimento do nome do leitor. A semente das consultas é $2026+t+13l$. Sorteiam-se valores da amostra. A cada dez posições, a de índice 7 recebe um valor ausente. A repetição tem prioridade a cada 17 posições e reutiliza a última chave da mesma coluna.
 
-A busca simples usa a designação do asteroide ou a latitude. Na complexa alternam-se designação e nome completo, ou latitude e longitude. Cada configuração teve dez repetições, alternando a ordem inicial das árvores. As saídas das três árvores coincidiram nas 420 comparações por lote e repetição, verificadas por SHA-256.
+A busca simples usa a designação do asteroide ou a latitude. Na complexa alternam-se designação e nome completo, ou latitude e \codigo{uf}. A coluna de estado reúne muitas linhas sob poucas chaves. Cada configuração teve dez repetições, alternando a ordem inicial das árvores. As saídas das três árvores coincidiram nas 420 comparações por lote e repetição, verificadas por SHA-256.
 
-Os intervalos usam \texttt{clock\_gettime(CLOCK\_MONOTONIC)}. O tempo de busca soma só as chamadas para localizar as chaves na árvore. O total também inclui leitura da consulta, união dos offsets e preparação da saída. O tempo de carga inclui a verificação da base. Os arquivos foram lidos em execuções sucessivas, sem esvaziar a cache ou isolar o processador.""",
+Os intervalos usam \texttt{clock\_gettime(CLOCK\_MONOTONIC)}. O tempo de busca soma só as chamadas para localizar as chaves na árvore. O total também inclui leitura da consulta, união dos offsets e preparação da saída. A validação ocorre antes de iniciar o cronômetro da carga. Os arquivos foram lidos em execuções sucessivas, sem esvaziar a cache ou isolar o processador.""",
     "Ambiente de execução: " + escapar(ambiente["processador"]) + ", " +
     escapar(ambiente["sistema"]) + ". Compilador " + escapar(ambiente["compilador"]) +
     r".\par Opções de compilação: \texttt{" + escapar(ambiente["opcoes_compilacao"]) + "}."]
     partes.append(r"""\subsection*{Leitura das tabelas}
 Cada tempo é apresentado em milissegundos, com a média das dez execuções e o desvio padrão amostral, calculado com divisor nove. As contagens são médias de operações. Uma comparação corresponde à comparação de duas chaves, independentemente do número de caracteres examinados. Como o arquivo e a ordem das chaves são fixos, podem variar os tempos mesmo quando as contagens coincidem nas dez repetições.
 
-Na construção, \codigo{BUILD_MS} inclui ler e validar a base e inserir os registros. A gravação da árvore é medida separadamente em \codigo{SAVE_INDEX_MS}. Na busca, \codigo{LOAD_INDEX_MS} soma duas parcelas. A primeira, \codigo{VALIDATE_CSV_MS}, mede a abertura do CSV, o cálculo do resumo e a volta ao início do arquivo. A segunda, \codigo{RESTORE_INDEX_MS}, mede a preparação dos índices, a conferência dos cabeçalhos e a restauração das árvores. Depois, \codigo{FETCH_MS} mede a recuperação das linhas e \codigo{WRITE_MS} mede a escrita. Os arquivos \codigo{medicoes.csv} e \codigo{resumo.csv}, em \codigo{experimentos/}, contêm os valores individuais e o resumo de cada configuração.""")
+Na construção, \codigo{BUILD_MS} inclui ler e validar a base e inserir os registros. A gravação da árvore é medida separadamente em \codigo{SAVE_INDEX_MS}. Na busca, \codigo{VALIDATE_CSV_MS} mede a conferência da base. \codigo{LOAD_INDEX_MS} mede apenas a carga dos índices. \codigo{RESTORE_INDEX_MS} registra o mesmo intervalo. Depois, \codigo{FETCH_MS} mede a recuperação das linhas e \codigo{WRITE_MS} mede a escrita. Os arquivos \codigo{medicoes.csv} e \codigo{resumo.csv}, em \codigo{experimentos/}, contêm os valores individuais e o resumo de cada configuração.""")
     for base, coluna in bases.items():
         tamanho = totais[base]
         partes.append(r"\newpage\section{Construção --- " + base.upper() + "}")
@@ -288,7 +289,7 @@ Na construção, \codigo{BUILD_MS} inclui ler e validar a base e inserir os regi
                               ("LOAD_INDEX_MS","FETCH_MS","WRITE_MS","TOTAL_MS")]])
     partes.append(tabela(["Base","Busca","Árvore","Carga","Leitura","Escrita","Total"],linhas))
     partes.append(r"\subsection*{Validação do CSV e restauração dos índices}")
-    partes.append(r"Nas bases completas, a tabela separa a carga nas suas duas parcelas. Mostra a média e o desvio padrão em ms para a AVL. A última coluna é a porcentagem do tempo total da execução dedicada à leitura de validação, calculada pela razão entre as médias.")
+    partes.append(r"Nas bases completas, a tabela compara a validação da base com a carga dos índices. Mostra a média e o desvio padrão em ms para a AVL. A última coluna é a porcentagem do tempo total da execução dedicada à leitura de validação, calculada pela razão entre as médias.")
     linhas = []
     for base in bases:
         for etapa, q, n_indices in [("SEARCH_SIMPLES", 1, 1), ("SEARCH_SIMPLES", 1000, 1),
@@ -296,16 +297,16 @@ Na construção, \codigo{BUILD_MS} inclui ler e validar a base e inserir os regi
             r = encontrar(resumo, base, etapa, "avl", totais[base], q)
             percentual = 100 * float(r["VALIDATE_CSV_MS_MEDIA"]) / float(r["TOTAL_MS_MEDIA"])
             linhas.append([base.upper(), q, n_indices, media_dp(r, "VALIDATE_CSV_MS", 2),
-                           media_dp(r, "RESTORE_INDEX_MS", 2), media_dp(r, "LOAD_INDEX_MS", 2),
+                           media_dp(r, "LOAD_INDEX_MS", 2), media_dp(r, "TOTAL_MS", 2),
                            f"{percentual:.1f}"])
     partes.append(tabela(["Base", "Chaves", "Índices", "Validar CSV", "Restaurar índices",
-                          "Carga total", r"CSV/total (\%)"], linhas))
+                          "Execução total", r"CSV/total (\%)"], linhas))
     for base in bases:
         r = encontrar(resumo, base, "SEARCH_SIMPLES", "avl", totais[base], 1)
         partes.append((f"Com uma chave na {base.upper()}, conferir a base levou "
                        f'{float(r["VALIDATE_CSV_MS_MEDIA"]):.2f} ms e restaurar a AVL levou '
                        f'{float(r["RESTORE_INDEX_MS_MEDIA"]):.2f} ms, em média.').replace(".", ",", 2))
-    partes.append("O programa lê a base inteira para calcular o resumo uma vez por lote. Acrescentar chaves ao lote aproveita essa leitura. Na busca complexa, o mesmo resumo serve aos dois índices, enquanto cada árvore precisa ser restaurada separadamente.")
+    partes.append("O programa confere as extremidades uma vez por lote. Acrescentar chaves ao lote aproveita essa leitura. Na busca complexa, o mesmo resumo serve aos dois índices, enquanto cada árvore precisa ser restaurada separadamente.")
     partes.append(r"\newpage\section{Comparação estatística}")
     partes.append(r"Com 100 chaves, pareamos os tempos de busca pela repetição, na mesma base completa. Para $d_i=A_i-B_i$, calculamos $t=\bar d/(s_d/\sqrt{10})$. Rejeitamos a hipótese de diferença média zero quando $|t|>2{,}262$ (teste bilateral, nove graus de liberdade, 5\%). O percentual expressa $100(\bar A-\bar B)/\bar B$.")
     linhas=[]
@@ -317,20 +318,45 @@ Na construção, \codigo{BUILD_MS} inclui ler e validar a base e inserir os regi
         linhas.append([base, "Simples" if base=="nasa" else "Complexa",nomes[a]+" / "+nomes[b],
                       f'{dif:+.5f}',f'{float(r["DP_DIFERENCAS_MS"]):.5f}',
                       f'{100*dif/float(ref["SEARCH_MS_MEDIA"]):+.1f}',f'{float(r["T_CALCULADO"]):.2f}',
+                      f'{2 * distribuicao_t.sf(abs(float(r["T_CALCULADO"])), 9):.4f}',
                       "Sim" if r["REJEITA_H0"]=="1" else "Não"])
-    partes.append(tabela(["Base","Busca","A / B",r"$\bar d$ (ms)",r"$s_d$ (ms)",r"$\Delta$ (\%)","$t$","Rejeita?"],linhas))
+    partes.append(tabela(["Base","Busca","A / B",r"$\bar d$ (ms)",r"$s_d$ (ms)",r"$\Delta$ (\%)","$t$","$p$","Rejeita?"],linhas))
     detectados = [f'{r[0].upper()} ({r[2]})' for r in linhas if r[-1]=='Sim']
-    partes.append("Pelo critério adotado, os pares com diferença detectável foram " +
-                  (", ".join(detectados) if detectados else "nenhum dos quatro") +
-                  ". O maior módulo da diferença média entre esses quatro pares foi de " +
-                  f'{max(abs(float(r["MEDIA_DIFERENCAS_MS"])) for r in testes):.4f} ms. '
-                  'A carga dos índices leva dezenas de milissegundos nas bases completas. Esse contexto limita o efeito prático da escolha da árvore para uma única execução. Em ambas as bases, a comparação usa exatamente as mesmas consultas em cada par. O teste pressupõe diferenças aproximadamente normais. Com dez pares, valores extremos, carga da máquina e cache podem afetar a decisão.')
-    partes.append(r"""\section{Conclusão}
-A ordem embaralhada permite que a ABB encontre chaves com poucos passos em muitos casos. O teste adicional com 5.000 chaves distintas em ordem crescente mostrou o outro extremo: altura 5.000 na ABB e 13 na AVL e na RN. O balanceamento acrescenta trabalho na inserção e limita o caminho percorrido nas buscas seguintes.
-
-Aumentar o lote aumenta a quantidade de descidas nas duas modalidades. O número de chaves, sozinho, não determina a quantidade de registros lidos: uma chave pode apontar para muitas posições, e duas colunas podem selecionar a mesma linha. Nos lotes de 1.000 chaves, a carga dos índices ocupa a maior parcela do total. A deduplicação economiza uma leitura e uma escrita a cada posição repetida.
-
-\small\textbf{Referências e autoria.} Notas de SCC0202 sobre árvores binárias, ABB, AVL (rotações simples e duplas) e rubro-negras (partes 1 e 2), e enunciado do Projeto 2. Foi utilizado o assistente Codex na revisão do código, na execução e conferência dos testes e na preparação deste relatório.
+    decisao = ("Diferenças detectadas a 5\\%: " + ", ".join(detectados) + "."
+               if detectados else "Nenhum dos quatro testes rejeitou a hipótese de diferença média zero.")
+    partes.append(decisao +
+                  " O teste segue o procedimento para observações pareadas do NIST. Dez pares dão pouca informação sobre a distribuição das diferenças.")
+    partes.append(r"\newpage\section{Discussão e conclusão}")
+    partes.append(r"\paragraph{1. Quando a ABB se aproxima das balanceadas?} Com chaves distintas embaralhadas, a ABB costuma crescer em várias direções e sua busca tem custo médio logarítmico. A sequência ordenada de 5.000 chaves mostrou o pior caso: altura 5.000 na ABB e 13 na AVL e na rubro-negra.")
+    partes.append(r"\paragraph{2. Qual o custo das rotações e recolorações?} A AVL e a rubro-negra acrescentam esses ajustes à inserção de chaves novas. Quando a chave se repete, basta anexar o offset. As tabelas de construção mostram por que a contagem de rotações sozinha é insuficiente para prever o tempo: o balanceamento também encurta as próximas descidas. Uma busca usa comparações e ponteiros e faz zero rotações e recolorações.")
+    def numero(valor, casas):
+        return f"{float(valor):.{casas}f}".replace(".", ",")
+    simples = encontrar(resumo, "datatran", "SEARCH_SIMPLES", "avl", totais["datatran"], 1000)
+    complexa = encontrar(resumo, "datatran", "SEARCH_COMPLEXA", "avl", totais["datatran"], 1000)
+    partes.append(r"\paragraph{3. O número de chaves afeta igualmente as duas buscas?} "
+                  "As duas fazem uma descida por chave. Na DATATRAN, com a AVL e 1.000 consultas, "
+                  f'a busca simples por latitude fez {int(float(simples["SEARCH_COMPARISONS_MEDIA"]))} comparações; '
+                  f'a complexa por latitude e UF fez {int(float(complexa["SEARCH_COMPARISONS_MEDIA"]))}. '
+                  "A árvore de estados tem menos chaves distintas, mas entrega listas longas para exportação.")
+    encontrados = int(float(complexa["MATCHED_OFFSETS_MEDIA"]))
+    unicos = int(float(complexa["OUTPUT_RECORDS_MEDIA"]))
+    partes.append(r"\paragraph{4. Quando a leitura domina?} "
+                  f'No lote complexo da DATATRAN acima, a leitura por offset levou {numero(complexa["FETCH_MS_MEDIA"],2)} ms '
+                  f'de um total de {numero(complexa["TOTAL_MS_MEDIA"],2)} ms. '
+                  f'As consultas encontraram {encontrados} posições contando repetições e exportaram {unicos} registros. '
+                  f'Gravar diretamente cada ocorrência exigiria {encontrados-unicos} leituras e escritas adicionais. '
+                  "Essa diferença é uma contagem de operações evitadas; o tempo dessa alternativa não foi medido.")
+    partes.append(r"\paragraph{5. Os resultados se repetem entre bases?} "
+                  "As três árvores exportaram os mesmos registros nas dez repetições de cada configuração. "
+                  "Os tempos variaram entre repetições, conforme os desvios padrão. Com 100 chaves, "
+                  f'{sum(r["READER"]=="nasa" and r["REJEITA_H0"]=="1" for r in testes)} dos dois pares na NASA e '
+                  f'{sum(r["READER"]=="datatran" and r["REJEITA_H0"]=="1" for r in testes)} na DATATRAN tiveram diferença detectável. '
+                  "Essas conclusões valem para as bases e as consultas medidas. Uma diferença pequena na busca pode ter pouco efeito no total quando muitos registros são exportados.")
+    partes.append(r"""\section*{Referências}
+\begin{itemize}
+\item SCC0202. Enunciado do Projeto 2 e notas de aula sobre ABB, rotações AVL e árvores rubro-negras.
+\item NIST/SEMATECH. \emph{e-Handbook of Statistical Methods}, seção 7.3.1.1, Analysis of paired observations. \url{https://www.itl.nist.gov/div898/handbook/prc/section3/prc311.htm}
+\end{itemize}
 \end{document}""")
     os.makedirs("relatorio", exist_ok=True)
     os.makedirs("/tmp/pdfs", exist_ok=True)

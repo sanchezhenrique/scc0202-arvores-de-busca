@@ -3,12 +3,12 @@
 #include "../leitores/csv.h"
 #include "../tempo.h"
 
-bool exportacao_escrever(FILE *dados, FILE *saida, const long *offsets,
+bool exportacao_escrever(FILE *dados, FILE *saida, const off_t *offsets,
                         unsigned long quantidade, double *leitura, double *escrita) {
   /* O cabeçalho está na posição inicial. Depois vêm os offsets em ordem. */
   for (unsigned long i = 0; i <= quantidade; i++) {
     double inicio = tempo_ms();
-    if (i > 0 && fseek(dados, offsets[i - 1], SEEK_SET) != 0) {
+    if (i > 0 && fseeko(dados, offsets[i - 1], SEEK_SET) != 0) {
       return false;
     }
     char *linha = csv_ler_linha(dados);

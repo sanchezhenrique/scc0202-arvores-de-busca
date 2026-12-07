@@ -1,5 +1,6 @@
 """Confere a saída do executável com registros e offsets conhecidos."""
 
+import os
 import subprocess
 import tempfile
 from pathlib import Path
@@ -38,7 +39,7 @@ def testar(pasta, arvore):
             validacao = float(metricas["VALIDATE_CSV_MS"])
             restauracao = float(metricas["RESTORE_INDEX_MS"])
             assert validacao >= 0 and restauracao >= 0
-            assert abs(validacao + restauracao - float(metricas["LOAD_INDEX_MS"])) < 0.000002
+            assert restauracao == float(metricas["LOAD_INDEX_MS"])
         return metricas
 
     for coluna in "abc":
@@ -51,7 +52,8 @@ def testar(pasta, arvore):
     buscar("b", "KEY|b|\n")
     assert saida.read_bytes() == cabecalho + linhas[0]
     indexar("a", 2)
-    buscar("a", "KEY|a|x\n")
+    metricas = buscar("a", "\nKEY|a|x\n \t\r\nKEY|a|x\n")
+    assert metricas["MATCHED_OFFSETS"] == "2" and metricas["QUERY_KEYS"] == "2"
     assert saida.read_bytes() == cabecalho + linhas[1]
     buscar("aa", "KEY|a|x\n", sucesso=False)
     buscar("b", "KEY|a|x\n", sucesso=False)
@@ -69,6 +71,21 @@ def testar(pasta, arvore):
     indexar("b")
     buscar("b", "KEY|b|igual\n" * 1000)
     assert saida.read_bytes() == dados.read_bytes()
+    # As pontas detectam alterações mesmo quando a data é restaurada.
+    original = b"a,b,c\n" + b"x,igual,1\n" * 20000
+    dados.write_bytes(original)
+    indexar("b")
+    instante = dados.stat().st_mtime_ns
+    for posicao in (12, len(original) - 3):
+        alterado = bytearray(original)
+        alterado[posicao] ^= 1
+        dados.write_bytes(alterado)
+        os.utime(dados, ns=(instante, instante))
+        buscar("b", "KEY|b|igual\n", sucesso=False)
+    dados.write_bytes(original)
+    os.utime(dados, ns=(instante, instante + 1000000000))
+    buscar("b", "KEY|b|igual\n", sucesso=False)
+    indexar("a")
     indice = pasta / "a"
     conteudo = indice.read_bytes()
     indice.write_bytes(b"TRB2IDX" + conteudo[7:])

@@ -1,10 +1,10 @@
 KEY|latitude|-26,70130552
-KEY|longitude|-44,361008
+KEY|uf|MG
 KEY|latitude|-22,47578581
-KEY|longitude|-41,42863
+KEY|uf|PI
 KEY|latitude|-8,159
-KEY|longitude|-48,80054379
+KEY|uf|GO
 KEY|latitude|-23,35034304
-KEY|longitude|__inexistente_datatran_7
+KEY|uf|__inexistente_datatran_7
 KEY|latitude|-23,110796
-KEY|longitude|-52,8787
+KEY|uf|PR

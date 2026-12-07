@@ -25,7 +25,6 @@ Os CSVs usados nos exemplos estão em `dados/`; `indices/` e `resultados/` tamb�
 - `src/` reúne o código C e os headers. Os caminhos de módulos abaixo são relativos a essa pasta.
 - `dados/`, `consultas/`, `indices/` e `resultados/` contêm os arquivos usados pelos comandos de exemplo.
 - `experimentos/` reúne os testes, as amostras e as medições. O fonte LaTeX e o PDF ficam em `relatorio/`.
-- Na pasta de trabalho, `historico/` guarda o ZIP anterior e `entrega/` contém o pacote da revisão.
 
 ## Código
 
@@ -41,7 +40,9 @@ Os CSVs usados nos exemplos estão em `dados/`; `indices/` e `resultados/` tamb�
 
 As notas de ABB orientam a comparação de chaves e a descida até uma folha. A AVL aplica as rotações simples e duplas. A rubro-negra segue as três correções da variante inclinada à esquerda apresentada em aula. A lista de offsets preserva todas as linhas com a mesma chave.
 
-Ao carregar um índice novo, o programa lê o CSV em blocos e verifica um resumo de 64 bits do conteúdo. O programa mede a abertura, a leitura integral e o reposicionamento do CSV em `VALIDATE_CSV_MS`, uma vez por execução. Em seguida, `RESTORE_INDEX_MS` mede a abertura dos índices, a conferência dos cabeçalhos e a restauração das árvores. A soma das duas parcelas é `LOAD_INDEX_MS`. Índices da versão por amostragem devem ser reconstruídos com `--mode index`. O formato binário usa a representação de inteiros da máquina. A busca localiza as chaves nas árvores e exporta uma linha por vez com `fseek`. Cada arquivo de saída deve ter caminho próprio.
+A busca calcula uma marca do CSV uma vez por execução: tamanho, instante da última modificação (segundos e nanossegundos) e FNV-1a dos primeiros e últimos 64 KiB. Uma alteração no meio que conserve o tamanho e o instante pode escapar à verificação. Reconstrua os índices com os comandos acima se copiar, extrair ou modificar a base e o instante mudar. O formato binário usa os tipos nativos da máquina.
+
+`VALIDATE_CSV_MS` mede a leitura dos metadados e das extremidades. `LOAD_INDEX_MS` mede a carga dos arquivos de índice, incluindo seus cabeçalhos e a restauração das árvores. `RESTORE_INDEX_MS` é outro nome para a mesma medida. `MATCHED_OFFSETS` conta todas as ocorrências, inclusive para chaves repetidas, e `OUTPUT_RECORDS` conta as posições únicas. Linhas em branco no arquivo de consultas são ignoradas. As posições têm tipo `off_t` de 64 bits; o acesso usa `ftello` e `fseeko`.
 
 ## Experimentos e relatório
 
@@ -51,6 +52,8 @@ Os dados brutos estão em `experimentos/medicoes.csv`; `resumo.csv` contém méd
 
 O relatório tem fonte LaTeX em `relatorio/relatorio.tex` e PDF em `relatorio/relatorio_trabalho2.pdf`. O auxiliar `experimentos/gerar_relatorio.py` atualiza a fonte LaTeX a partir dos CSVs e compila o PDF.
 
+
+A busca complexa compara designação e nome na NASA e latitude e UF na DATATRAN. O gerador do relatório usa SciPy para calcular o valor-p bilateral. As amostras em `experimentos/dados/` podem ser recriadas a partir das duas bases originais.
 
 Para reproduzir a validação adicional e a coleta, a partir da raiz do projeto:
 

@@ -6,7 +6,7 @@ FONTES = $(addprefix src/,tads/abb.c tads/avl.c tads/rubro_negra.c texto.c main.
 HEADERS = $(wildcard src/*.h src/*/*.h src/tads/interno/*.h)
 
 trabalho: $(FONTES) $(HEADERS)
-	$(CC) -D_POSIX_C_SOURCE=200809L $(CFLAGS) $(FONTES) -o trabalho
+	$(CC) -D_FILE_OFFSET_BITS=64 -D_POSIX_C_SOURCE=200809L $(CFLAGS) $(FONTES) -o trabalho
 
 clean:
 	rm -f trabalho

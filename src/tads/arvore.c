@@ -7,8 +7,21 @@
 #include "avl.h"
 #include "rubro_negra.h"
 
+typedef struct {
+  bool (*inserir)(ARVORE *, const char *, off_t);
+  NO *(*buscar)(DADOS_ARVORE *, const char *);
+  void (*apagar)(NO *);
+  bool (*salvar)(FILE *, const ARVORE *);
+  bool (*carregar)(FILE *, ARVORE *);
+} OPERACOES;
+
+static void apagar_no(NO *no);
+static bool salvar_nos(FILE *arquivo, const ARVORE *arvore);
+static bool carregar_nos(FILE *arquivo, ARVORE *arvore);
+
 struct arvore_ {
   const char *tipo;
+  OPERACOES operacoes;
   union {
     ABB abb;
     AVL avl;
@@ -17,8 +30,8 @@ struct arvore_ {
   DADOS_ARVORE *dados;
 };
 
-static int altura_no(const NO *no) {
-  return no == NULL ? 0 : no->altura;
+int altura_balanceada(const NO *no) {
+  return no == NULL ? 0 : ((const NO_AVL *)no)->altura;
 }
 
 void atualizar_altura(NO *no) {
@@ -28,14 +41,23 @@ void atualizar_altura(NO *no) {
   if (no == NULL) {
     return;
   }
-  altura_esquerda = altura_no(no->esquerda);
-  altura_direita = altura_no(no->direita);
-  no->altura = (altura_esquerda > altura_direita ? altura_esquerda :
+  altura_esquerda = altura_balanceada(no->esquerda);
+  altura_direita = altura_balanceada(no->direita);
+  ((NO_AVL *)no)->altura = (altura_esquerda > altura_direita ? altura_esquerda :
                 altura_direita) + 1;
 }
 
-static NO *no_criar(const char *chave, long offset) {
-  NO *no = malloc(sizeof(*no));
+static NO *alocar_no(TIPO_ARVORE tipo) {
+  switch (tipo) {
+    case TIPO_ABB: return calloc(1, sizeof(NO));
+    case TIPO_AVL: return calloc(1, sizeof(NO_AVL));
+    case TIPO_RN:  return calloc(1, sizeof(NO_RN));
+  }
+  return NULL;
+}
+
+NO *no_criar(const char *chave, off_t offset, TIPO_ARVORE tipo) {
+  NO *no = alocar_no(tipo);
   POSICAO *posicao = malloc(sizeof(*posicao));
   unsigned long tamanho = (unsigned long)texto_tamanho(chave) + 1;
 
@@ -53,14 +75,19 @@ static NO *no_criar(const char *chave, long offset) {
   texto_copiar(no->chave, chave);
   posicao->offset = offset;
   posicao->proxima = NULL;
+  no->quantidade = 1;
   no->consultado = false;
   no->posicoes = posicao;
   no->fim = posicao;
   no->esquerda = NULL;
   no->direita = NULL;
   no->pai = NULL;
-  no->altura = 1;
-  no->vermelho = true;
+  if (tipo != TIPO_ABB) {
+    ((NO_AVL *)no)->altura = 1;
+  }
+  if (tipo == TIPO_RN) {
+    ((NO_RN *)no)->vermelho = true;
+  }
   return no;
 }
 
@@ -112,6 +139,18 @@ NO *rotacionar_direita(DADOS_ARVORE *arvore, NO *no) {
   return novo_topo;
 }
 
+static bool inserir_rubro_negra(ARVORE *arvore, const char *chave, off_t offset) {
+  return rubro_negra_inserir(&arvore->estrutura.rubro_negra, chave, offset);
+}
+
+static bool inserir_avl(ARVORE *arvore, const char *chave, off_t offset) {
+  return avl_inserir(&arvore->estrutura.avl, chave, offset);
+}
+
+static bool inserir_abb(ARVORE *arvore, const char *chave, off_t offset) {
+  return abb_inserir(&arvore->estrutura.abb, chave, offset);
+}
+
 ARVORE *arvore_criar(const char *tipo) {
   ARVORE *arvore;
 
@@ -124,13 +163,19 @@ ARVORE *arvore_criar(const char *tipo) {
   }
   if (texto_comparar(tipo, "abb") == 0) {
     arvore->tipo = "abb";
+    arvore->operacoes = (OPERACOES){inserir_abb, buscar_no, apagar_no, salvar_nos, carregar_nos};
     arvore->dados = &arvore->estrutura.abb.dados;
+    arvore->dados->tipo = TIPO_ABB;
   } else if (texto_comparar(tipo, "avl") == 0) {
     arvore->tipo = "avl";
+    arvore->operacoes = (OPERACOES){inserir_avl, buscar_no, apagar_no, salvar_nos, carregar_nos};
     arvore->dados = &arvore->estrutura.avl.dados;
+    arvore->dados->tipo = TIPO_AVL;
   } else if (texto_comparar(tipo, "rubro_negra") == 0) {
     arvore->tipo = "rubro_negra";
+    arvore->operacoes = (OPERACOES){inserir_rubro_negra, buscar_no, apagar_no, salvar_nos, carregar_nos};
     arvore->dados = &arvore->estrutura.rubro_negra.dados;
+    arvore->dados->tipo = TIPO_RN;
   } else {
     free(arvore);
     return NULL;
@@ -174,13 +219,26 @@ static void apagar_no(NO *no) {
 
 void arvore_apagar(ARVORE **arvore) {
   if (arvore != NULL && *arvore != NULL) {
-    apagar_no((*arvore)->dados->raiz);
+    (*arvore)->operacoes.apagar((*arvore)->dados->raiz);
     free(*arvore);
     *arvore = NULL;
   }
 }
 
-bool inserir_no(DADOS_ARVORE *arvore, const char *chave, long offset, NO **inserido) {
+bool anexar_offset(NO *no, off_t offset) {
+  POSICAO *posicao = malloc(sizeof(*posicao));
+  if (posicao == NULL) {
+    return false;
+  }
+  posicao->offset = offset;
+  posicao->proxima = NULL;
+  no->fim->proxima = posicao;
+  no->fim = posicao;
+  no->quantidade++;
+  return true;
+}
+
+bool inserir_no(DADOS_ARVORE *arvore, const char *chave, off_t offset, NO **inserido) {
   NO *pai = NULL;
   NO *atual;
   NO *novo;
@@ -192,26 +250,15 @@ bool inserir_no(DADOS_ARVORE *arvore, const char *chave, long offset, NO **inser
   *inserido = NULL;
   atual = arvore->raiz;
   while (atual != NULL) {
-    POSICAO *posicao;
-
     pai = atual;
     comparacao = texto_comparar(chave, atual->chave);
     arvore->comparacoes++;
     if (comparacao == 0) {
-      /* Uma chave repetida compartilha o nó e acrescenta somente o offset. */
-      posicao = malloc(sizeof(*posicao));
-      if (posicao == NULL) {
-        return false;
-      }
-      posicao->offset = offset;
-      posicao->proxima = NULL;
-      atual->fim->proxima = posicao;
-      atual->fim = posicao;
-      return true;
+      return anexar_offset(atual, offset);
     }
     atual = comparacao < 0 ? atual->esquerda : atual->direita;
   }
-  novo = no_criar(chave, offset);
+  novo = no_criar(chave, offset, arvore->tipo);
   if (novo == NULL) {
     return false;
   }
@@ -247,21 +294,19 @@ NO *buscar_no(DADOS_ARVORE *arvore, const char *chave) {
   return NULL;
 }
 
-bool arvore_inserir(ARVORE *arvore, const char *chave, long offset) {
+bool arvore_inserir(ARVORE *arvore, const char *chave, off_t offset) {
   if (arvore == NULL) {
     return false;
   }
-  if (texto_comparar(arvore->tipo, "abb") == 0) {
-    return abb_inserir(&arvore->estrutura.abb, chave, offset);
-  }
-  if (texto_comparar(arvore->tipo, "avl") == 0) {
-    return avl_inserir(&arvore->estrutura.avl, chave, offset);
-  }
-  return rubro_negra_inserir(&arvore->estrutura.rubro_negra, chave, offset);
+  return arvore->operacoes.inserir(arvore, chave, offset);
 }
 
 NO *arvore_buscar(ARVORE *arvore, const char *chave) {
-  return arvore == NULL ? NULL : buscar_no(arvore->dados, chave);
+  return arvore == NULL ? NULL : arvore->operacoes.buscar(arvore->dados, chave);
+}
+
+long no_quantidade(const NO *no) {
+  return no == NULL ? 0 : no->quantidade;
 }
 
 POSICAO *no_consultar_posicoes(NO *no) {
@@ -272,7 +317,7 @@ POSICAO *no_consultar_posicoes(NO *no) {
   return no->posicoes;
 }
 
-long posicao_offset(const POSICAO *posicao) {
+off_t posicao_offset(const POSICAO *posicao) {
   return posicao == NULL ? -1 : posicao->offset;
 }
 
@@ -293,7 +338,11 @@ long arvore_recores(const ARVORE *arvore) {
 }
 
 int arvore_altura(const ARVORE *arvore) {
-  return arvore == NULL ? 0 : altura_no(arvore->dados->raiz);
+  if (arvore == NULL) {
+    return 0;
+  }
+  return arvore->dados->tipo == TIPO_ABB ? arvore->estrutura.abb.altura :
+         altura_balanceada(arvore->dados->raiz);
 }
 
 long arvore_distintas(const ARVORE *arvore) {
@@ -304,8 +353,12 @@ const char *arvore_tipo(const ARVORE *arvore) {
   return arvore == NULL ? NULL : arvore->tipo;
 }
 
-NO *arvore_raiz(const ARVORE *arvore) {
-  return arvore == NULL ? NULL : arvore->dados->raiz;
+bool arvore_salvar(FILE *arquivo, const ARVORE *arvore) {
+  return arvore != NULL && arvore->operacoes.salvar(arquivo, arvore);
+}
+
+bool arvore_carregar(FILE *arquivo, ARVORE *arvore) {
+  return arvore != NULL && arvore->operacoes.carregar(arquivo, arvore);
 }
 
 static bool empilhar_no(const NO ***pilha, unsigned long *quantidade,
@@ -326,13 +379,18 @@ static bool empilhar_no(const NO ***pilha, unsigned long *quantidade,
 }
 
 /* A pilha explicita mantém a serialização em pré-ordem sem recursão. */
-bool arvore_salvar_no(FILE *arquivo, const NO *raiz) {
+static bool salvar_nos(FILE *arquivo, const ARVORE *arvore) {
+  const NO *raiz = arvore->dados->raiz;
   const NO **pilha = NULL;
   unsigned long quantidade = 0;
   unsigned long capacidade = 0;
   bool sucesso;
 
   if (arquivo == NULL) {
+    return false;
+  }
+  if (arvore->dados->tipo == TIPO_ABB &&
+      fwrite(&arvore->estrutura.abb.altura, sizeof(int), 1, arquivo) != 1) {
     return false;
   }
   sucesso = empilhar_no(&pilha, &quantidade, &capacidade, raiz);
@@ -346,20 +404,16 @@ bool arvore_salvar_no(FILE *arquivo, const NO *raiz) {
       continue;
     }
     {
-      unsigned char vermelho = no->vermelho ? 1 : 0;
+      unsigned char vermelho = arvore->dados->tipo == TIPO_RN &&
+                               ((const NO_RN *)no)->vermelho;
+      int altura = arvore->dados->tipo == TIPO_ABB ? 0 : altura_balanceada(no);
       unsigned long tamanho = (unsigned long)texto_tamanho(no->chave);
-      long quantidade_posicoes = 0;
       POSICAO *posicao;
-
-      for (posicao = no->posicoes; posicao != NULL;
-           posicao = posicao->proxima) {
-        quantidade_posicoes++;
-      }
       sucesso = fwrite(&tamanho, sizeof(tamanho), 1, arquivo) == 1 &&
                 fwrite(no->chave, 1, tamanho, arquivo) == tamanho &&
-                fwrite(&no->altura, sizeof(no->altura), 1, arquivo) == 1 &&
+                fwrite(&altura, sizeof(altura), 1, arquivo) == 1 &&
                 fwrite(&vermelho, 1, 1, arquivo) == 1 &&
-                fwrite(&quantidade_posicoes, sizeof(quantidade_posicoes),
+                fwrite(&no->quantidade, sizeof(no->quantidade),
                        1, arquivo) == 1;
       for (posicao = no->posicoes; sucesso && posicao != NULL;
            posicao = posicao->proxima) {
@@ -402,7 +456,7 @@ static bool empilhar_filho(FILHO_PENDENTE **pilha,
   return true;
 }
 
-static NO *ler_registro_no(FILE *arquivo, NO *pai, bool *sucesso) {
+static NO *ler_registro_no(FILE *arquivo, NO *pai, TIPO_ARVORE tipo, bool *sucesso) {
   unsigned char existe;
   unsigned char vermelho;
   unsigned long tamanho;
@@ -439,15 +493,20 @@ static NO *ler_registro_no(FILE *arquivo, NO *pai, bool *sucesso) {
     return NULL;
   }
   chave[tamanho] = '\0';
-  no = calloc(1, sizeof(*no));
+  no = alocar_no(tipo);
   if (no == NULL) {
     free(chave);
     *sucesso = false;
     return NULL;
   }
   no->chave = chave;
-  no->altura = altura;
-  no->vermelho = vermelho != 0;
+  no->quantidade = quantidade;
+  if (tipo != TIPO_ABB) {
+    ((NO_AVL *)no)->altura = altura;
+  }
+  if (tipo == TIPO_RN) {
+    ((NO_RN *)no)->vermelho = vermelho != 0;
+  }
   for (i = 0; i < quantidade; i++) {
     POSICAO *posicao = malloc(sizeof(*posicao));
 
@@ -471,7 +530,7 @@ static NO *ler_registro_no(FILE *arquivo, NO *pai, bool *sucesso) {
 }
 
 /* Reconstrói os filhos na ordem pré-fixada pelo arquivo, sem recursão. */
-bool arvore_carregar(FILE *arquivo, ARVORE *arvore) {
+static bool carregar_nos(FILE *arquivo, ARVORE *arvore) {
   FILHO_PENDENTE *pilha = NULL;
   unsigned long quantidade = 0;
   unsigned long capacidade = 0;
@@ -481,7 +540,11 @@ bool arvore_carregar(FILE *arquivo, ARVORE *arvore) {
   if (arquivo == NULL || arvore == NULL) {
     return false;
   }
-  raiz = ler_registro_no(arquivo, NULL, &sucesso);
+  if (arvore->dados->tipo == TIPO_ABB &&
+      fread(&arvore->estrutura.abb.altura, sizeof(int), 1, arquivo) != 1) {
+    return false;
+  }
+  raiz = ler_registro_no(arquivo, NULL, arvore->dados->tipo, &sucesso);
   if (sucesso && raiz != NULL) {
     sucesso = empilhar_filho(&pilha, &quantidade, &capacidade,
                              &raiz->direita, raiz) &&
@@ -491,7 +554,7 @@ bool arvore_carregar(FILE *arquivo, ARVORE *arvore) {
   long distintas = raiz != NULL;
   while (sucesso && quantidade > 0) {
     FILHO_PENDENTE filho = pilha[--quantidade];
-    NO *no = ler_registro_no(arquivo, filho.pai, &sucesso);
+    NO *no = ler_registro_no(arquivo, filho.pai, arvore->dados->tipo, &sucesso);
 
     *filho.destino = no;
     if (sucesso && no != NULL) {

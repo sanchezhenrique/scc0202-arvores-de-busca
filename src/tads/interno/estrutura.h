@@ -4,7 +4,7 @@
 #include "../arvore.h"
 
 struct posicao_ {
-  long offset;
+  off_t offset;
   POSICAO *proxima;
 };
 
@@ -15,13 +15,26 @@ struct no_ {
   NO *esquerda;
   NO *direita;
   NO *pai;
-  int altura;
-  bool vermelho;
+  long quantidade;
+  /* A mesma lista só precisa entrar uma vez no vetor de exportação. */
   bool consultado;
 };
 
 typedef struct {
+  NO no;
+  int altura;
+} NO_AVL;
+
+typedef struct {
+  NO_AVL ramo;
+  bool vermelho;
+} NO_RN;
+
+typedef enum { TIPO_ABB, TIPO_AVL, TIPO_RN } TIPO_ARVORE;
+
+typedef struct {
   NO *raiz;
+  TIPO_ARVORE tipo;
   long comparacoes;
   long rotacoes;
   long alteracoes_cor;
@@ -30,6 +43,7 @@ typedef struct {
 
 struct abb_ {
   DADOS_ARVORE dados;
+  int altura;
 };
 
 struct avl_ {
@@ -40,10 +54,13 @@ struct rubro_negra_ {
   DADOS_ARVORE dados;
 };
 
+NO *no_criar(const char *chave, off_t offset, TIPO_ARVORE tipo);
+bool anexar_offset(NO *no, off_t offset);
+int altura_balanceada(const NO *no);
 void atualizar_altura(NO *no);
 NO *rotacionar_esquerda(DADOS_ARVORE *dados, NO *no);
 NO *rotacionar_direita(DADOS_ARVORE *dados, NO *no);
-bool inserir_no(DADOS_ARVORE *dados, const char *chave, long offset, NO **novo);
+bool inserir_no(DADOS_ARVORE *dados, const char *chave, off_t offset, NO **novo);
 NO *buscar_no(DADOS_ARVORE *dados, const char *chave);
 
 #endif

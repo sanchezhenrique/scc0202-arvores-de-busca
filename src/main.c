@@ -79,7 +79,6 @@ static bool executar(const OPCOES *opcoes) {
                           opcoes->quantidade_indices, opcoes->consulta,
                           opcoes->saida);
   }
-  printf("STATUS=ERROR\nERRO=argumentos_incompativeis\n");
   return false;
 }
 
@@ -88,9 +87,9 @@ int main(int argc, char **argv) {
 
   char *indices[argc];
   opcoes.indices = indices;
-  if (!ler_opcoes(argc, argv, &opcoes)) {
-    printf("STATUS=ERROR\nERRO=argumentos\n");
+  if (!ler_opcoes(argc, argv, &opcoes) || !executar(&opcoes)) {
+    printf("STATUS=ERROR\n");
     return EXIT_FAILURE;
   }
-  return executar(&opcoes) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return EXIT_SUCCESS;
 }

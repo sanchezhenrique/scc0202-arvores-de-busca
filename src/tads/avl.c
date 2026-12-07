@@ -2,8 +2,7 @@
 #include "interno/estrutura.h"
 
 static int fator_balanceamento(const NO *no) {
-  return (no->esquerda ? no->esquerda->altura : 0) -
-         (no->direita ? no->direita->altura : 0);
+  return altura_balanceada(no->esquerda) - altura_balanceada(no->direita);
 }
 
 static void rebalancear_avl(DADOS_ARVORE *arvore, NO *no) {
@@ -26,7 +25,7 @@ static void rebalancear_avl(DADOS_ARVORE *arvore, NO *no) {
   }
 }
 
-bool avl_inserir(AVL *arvore, const char *chave, long offset) {
+bool avl_inserir(AVL *arvore, const char *chave, off_t offset) {
   NO *novo;
   if (arvore == NULL || !inserir_no(&arvore->dados, chave, offset, &novo)) {
     return false;
